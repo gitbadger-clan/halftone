@@ -115,8 +115,8 @@ def rebuild_command(binary: Path) -> str:
     real, target = binary.resolve(), ROOT / "target"
     if target in real.parents:
         release = " --release" if "release" in real.parts else ""
-        return f"cargo build -p halftone-cli --features c2pa{release}"
-    return "cargo install --path crates/halftone-cli --features c2pa --locked"
+        return f"cargo build -p halftone-cli{release}"
+    return "cargo install --path crates/halftone-cli --locked"
 
 
 def _when(t: float) -> str:

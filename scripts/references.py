@@ -97,7 +97,7 @@ DOCKERFILE = ROOT / "docker" / "references.dockerfile"
 IMAGE = "halftone-references"
 UV_VOLUME = "halftone-references-uv"
 DIFFERENTIAL_TEST = [
-    "cargo", "test", "-p", "halftone-cli", "--features", "c2pa",
+    "cargo", "test", "-p", "halftone-cli",
     "--test", "differential", "--", "--ignored", "--nocapture",
 ]
 
