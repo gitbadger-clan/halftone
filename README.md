@@ -188,7 +188,12 @@ generator, declared `digitalSourceType`, ingredient count and the actions that c
 a source type; XMP `DigitalSourceType`, packet count and whether a C2PA container is
 present. Rows are projections of the evidence, never a score; the report and the
 differential runner read rows, not `details`. Without `--json` the same run prints a
-numbered file × source matrix.
+file × source matrix as two framed tables: a grid with one row per file and one
+column per source, headed by the source's name under its layer, and a second table
+with what the manifest and the XMP say. A source that applies to none of the files
+is named under the grid, not given a column. A grid wider than the terminal is
+printed as several tables one under the other; written to a file or a pipe it is
+one table, unless `COLUMNS` gives a width.
 
 `--metadata` adds a listing under each file of the fields those last four sources
 found (rights statements, identifiers, vendor AI flags, the data-mining value), each

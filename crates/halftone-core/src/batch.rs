@@ -13,8 +13,9 @@
 //! that did not run, or an older tool version without a field, yields `None`, never
 //! a fabricated value.
 //!
-//! [`render_matrix`] shows every source's status per file; [`render_table`] shows the
-//! named columns, one line per file, aligned for reading or tab-separated.
+//! [`render_matrix`] shows every source's status per file, with what the manifest and
+//! the XMP say in a second table under it; [`render_table`] shows the named columns,
+//! one line per file, aligned for reading or tab-separated.
 
 use serde::{Deserialize, Serialize};
 
@@ -331,10 +332,264 @@ fn str_list(d: &serde_json::Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Render the file × source matrix for a terminal. `glyph` maps a status to its
-/// one-character mark; the caller owns the character set. Columns are numbered and
-/// listed in a legend so long source names do not widen the grid.
-pub fn render_matrix(batch: &Batch, glyph: impl Fn(Status) -> &'static str) -> String {
+/// Longest file name the tables print whole; a longer one loses its middle
+/// ([`shorten`]).
+const NAME_MAX: usize = 56;
+
+/// The characters a table's frame is drawn with.
+struct Frame {
+    h: &'static str,
+    v: &'static str,
+    /// Corners and junctions, by row (top, middle, bottom) and place (left, inner,
+    /// right).
+    top: [&'static str; 3],
+    mid: [&'static str; 3],
+    bottom: [&'static str; 3],
+}
+
+impl Frame {
+    const UNICODE: Self = Self {
+        h: "─",
+        v: "│",
+        top: ["┌", "┬", "┐"],
+        mid: ["├", "┼", "┤"],
+        bottom: ["└", "┴", "┘"],
+    };
+    const ASCII: Self = Self {
+        h: "-",
+        v: "|",
+        top: ["+", "+", "+"],
+        mid: ["+", "+", "+"],
+        bottom: ["+", "+", "+"],
+    };
+}
+
+/// One column of the grid: a source, its layer, and its name as the lines of a
+/// heading (`data_mining_reservation` is three short lines, not one long one).
+struct GridColumn {
+    source: String,
+    layer: Layer,
+    heading: Vec<String>,
+}
+
+impl GridColumn {
+    /// Width of the heading: its longest line.
+    fn width(&self) -> usize {
+        self.heading
+            .iter()
+            .map(|l| l.chars().count())
+            .max()
+            .unwrap_or(1)
+            .max(1)
+    }
+}
+
+/// `s` centred in `w` characters; the odd space goes to the right.
+fn centred(s: &str, w: usize) -> String {
+    let n = s.chars().count();
+    let left = w.saturating_sub(n) / 2;
+    let right = w.saturating_sub(n) - left;
+    format!("{}{s}{}", " ".repeat(left), " ".repeat(right))
+}
+
+/// The columns of one block of the grid with the width each gets: its heading's, or
+/// more for the last column of a layer whose name would not fit above its columns.
+fn laid_out(block: &[GridColumn]) -> Vec<usize> {
+    let mut widths: Vec<usize> = block.iter().map(GridColumn::width).collect();
+    let mut start = 0;
+    while start < block.len() {
+        let end = (start..block.len())
+            .find(|&i| block[i].layer != block[start].layer)
+            .unwrap_or(block.len());
+        // What the layer's name has to fit in: its columns and the rules between them.
+        let span: usize =
+            widths[start..end].iter().map(|w| w + 2).sum::<usize>() + (end - start - 1);
+        let label = format!("{:?}", block[start].layer).chars().count() + 2;
+        widths[end - 1] += label.saturating_sub(span);
+        start = end;
+    }
+    widths
+}
+
+/// Width of a block on screen: the frame, the name column and the columns.
+fn block_width(name_w: usize, widths: &[usize]) -> usize {
+    1 + name_w + 2 + 1 + widths.iter().map(|w| w + 3).sum::<usize>()
+}
+
+/// One block of the grid as a framed table: the layers over their columns, each
+/// source's name as the heading of its column, and one row per file.
+fn grid_block(
+    block: &[GridColumn],
+    names: &[String],
+    name_w: usize,
+    f: &Frame,
+    mark: &dyn Fn(usize, &str) -> &'static str,
+) -> String {
+    let widths = laid_out(block);
+    // Where a layer ends: after the last column, or before one of another layer.
+    let ends_layer = |i: usize| i + 1 == block.len() || block[i + 1].layer != block[i].layer;
+    let starts_layer = |i: usize| i == 0 || block[i - 1].layer != block[i].layer;
+    let rule = |w: usize| f.h.repeat(w + 2);
+    let mut out = String::new();
+
+    // Top edge: the layers are the cells of the first row.
+    out.push_str(f.top[0]);
+    out.push_str(&rule(name_w));
+    for (i, w) in widths.iter().enumerate() {
+        out.push_str(if starts_layer(i) { f.top[1] } else { f.h });
+        out.push_str(&rule(*w));
+    }
+    out.push_str(f.top[2]);
+    out.push('\n');
+    // The layers.
+    out.push_str(f.v);
+    out.push_str(&" ".repeat(name_w + 2));
+    let mut i = 0;
+    while i < block.len() {
+        let end = (i..block.len()).find(|&j| ends_layer(j)).unwrap_or(i) + 1;
+        let span: usize = widths[i..end].iter().map(|w| w + 2).sum::<usize>() + (end - i - 1);
+        let label = format!("{:?}", block[i].layer);
+        out.push_str(f.v);
+        out.push_str(&format!(" {label:<w$}", w = span - 1));
+        i = end;
+    }
+    out.push_str(f.v);
+    out.push('\n');
+    // Between the layers and the headings; the name column runs through.
+    out.push_str(f.v);
+    out.push_str(&" ".repeat(name_w + 2));
+    for (i, w) in widths.iter().enumerate() {
+        out.push_str(match (i, starts_layer(i)) {
+            (0, _) => f.mid[0],
+            (_, true) => f.mid[1],
+            (_, false) => f.top[1],
+        });
+        out.push_str(&rule(*w));
+    }
+    out.push_str(f.mid[2]);
+    out.push('\n');
+    // The headings, resting on the rule under them.
+    let tall = block.iter().map(|c| c.heading.len()).max().unwrap_or(1);
+    for line in 0..tall {
+        let label = if line + 1 == tall { "file" } else { "" };
+        out.push_str(&format!("{} {label:<name_w$} ", f.v));
+        for (col, w) in block.iter().zip(&widths) {
+            let skip = tall - col.heading.len();
+            let text = if line >= skip {
+                col.heading[line - skip].as_str()
+            } else {
+                ""
+            };
+            out.push_str(&format!("{} {} ", f.v, centred(text, *w)));
+        }
+        out.push_str(f.v);
+        out.push('\n');
+    }
+    let across = |edge: &[&'static str; 3]| {
+        let mut l = String::from(edge[0]);
+        l.push_str(&rule(name_w));
+        for w in &widths {
+            l.push_str(edge[1]);
+            l.push_str(&rule(*w));
+        }
+        l.push_str(edge[2]);
+        l.push('\n');
+        l
+    };
+    out.push_str(&across(&f.mid));
+    for (r, name) in names.iter().enumerate() {
+        out.push_str(&format!("{} {name:<name_w$} ", f.v));
+        for (col, w) in block.iter().zip(&widths) {
+            out.push_str(&format!("{} {} ", f.v, centred(mark(r, &col.source), *w)));
+        }
+        out.push_str(f.v);
+        out.push('\n');
+    }
+    out.push_str(&across(&f.bottom));
+    out
+}
+
+/// `text` as lines of at most `w` characters, broken only at its ` · ` separators; a
+/// part longer than `w` stays whole on a line of its own.
+fn wrapped(text: &str, w: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for part in text.split(" · ") {
+        match lines.last_mut() {
+            Some(last) if last.chars().count() + 3 + part.chars().count() <= w => {
+                last.push_str(" · ");
+                last.push_str(part);
+            }
+            Some(_) => lines.push(format!("· {part}")),
+            None => lines.push(part.to_string()),
+        }
+    }
+    lines
+}
+
+/// A framed table with one heading row. A cell is a list of lines; a row is as tall
+/// as its tallest cell.
+fn framed(headings: &[&str], rows: &[Vec<Vec<String>>], f: &Frame) -> String {
+    let widths: Vec<usize> = headings
+        .iter()
+        .enumerate()
+        .map(|(c, h)| {
+            rows.iter()
+                .flat_map(|r| r[c].iter())
+                .map(|l| l.chars().count())
+                .chain([h.chars().count()])
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let across = |edge: &[&'static str; 3]| {
+        let cells: Vec<String> = widths.iter().map(|w| f.h.repeat(w + 2)).collect();
+        format!("{}{}{}\n", edge[0], cells.join(edge[1]), edge[2])
+    };
+    let line = |cells: Vec<&str>| {
+        let mut l = String::new();
+        for (cell, w) in cells.iter().zip(&widths) {
+            l.push_str(&format!("{} {cell:<w$} ", f.v));
+        }
+        l.push_str(f.v);
+        l.push('\n');
+        l
+    };
+    let mut out = across(&f.top);
+    out.push_str(&line(headings.to_vec()));
+    out.push_str(&across(&f.mid));
+    for row in rows {
+        let tall = row.iter().map(Vec::len).max().unwrap_or(1).max(1);
+        for i in 0..tall {
+            out.push_str(&line(
+                row.iter()
+                    .map(|cell| cell.get(i).map_or("", String::as_str))
+                    .collect(),
+            ));
+        }
+    }
+    out.push_str(&across(&f.bottom));
+    out
+}
+
+/// Render the file × source matrix for a terminal as two framed tables and the
+/// counts: a grid with one row per file and one column per source, and under it
+/// what the manifest and the XMP say about each file.
+///
+/// `glyph` maps a status to its one-character mark; the caller owns the character
+/// set, and the frame follows it (ASCII marks get an ASCII frame). Every column is
+/// headed by its source's name, broken at the underscores, under the name of its
+/// layer. A source that applies to none of the files gets no column and is named
+/// under the grid.
+///
+/// `width` is how many characters a line may take: a terminal's width, or `None`
+/// for no limit. A grid wider than that is printed as several tables one under the
+/// other, each with the file names and as many columns as fit, and a long manifest
+/// cell is broken at its separators. Nothing is cut off to make it fit.
+pub fn render_matrix(
+    batch: &Batch,
+    glyph: impl Fn(Status) -> &'static str,
+    width: Option<usize>,
+) -> String {
     let cols = batch.columns();
     let mut out = String::new();
     let has_row = |l: Layer| {
@@ -356,48 +611,136 @@ pub fn render_matrix(batch: &Batch, glyph: impl Fn(Status) -> &'static str) -> S
         }
         return out;
     }
-    let legend: Vec<String> = cols
-        .iter()
-        .enumerate()
-        .map(|(i, c)| format!("{} {c}", i + 1))
+    let status_of = |row: &FileRow, source: &str| {
+        row.statuses
+            .iter()
+            .find(|s| s.source == source)
+            .map(|s| s.status)
+    };
+    // A source that applies to no file here would be a column of dashes.
+    let applies = |source: &str| {
+        batch
+            .summary
+            .iter()
+            .any(|r| status_of(r, source).is_some_and(|s| s != Status::NotApplicable))
+    };
+    let (mut shown, mut left_out): (Vec<String>, Vec<String>) =
+        cols.iter().cloned().partition(|c| applies(c));
+    if shown.is_empty() {
+        std::mem::swap(&mut shown, &mut left_out);
+    }
+    let layer_of = |source: &str| {
+        batch
+            .summary
+            .iter()
+            .flat_map(|r| r.statuses.iter())
+            .find(|s| s.source == source)
+            .map(|s| s.layer)
+            .unwrap_or(Layer::Container)
+    };
+    let grid: Vec<GridColumn> = shown
+        .into_iter()
+        .map(|source| GridColumn {
+            layer: layer_of(&source),
+            heading: source.split('_').map(str::to_string).collect(),
+            source,
+        })
         .collect();
-    out.push_str("columns: ");
-    out.push_str(&legend.join(" · "));
-    out.push('\n');
 
-    let name_w = batch
+    let frame = if glyph(Status::Present).is_ascii() {
+        Frame::ASCII
+    } else {
+        Frame::UNICODE
+    };
+    let names: Vec<String> = batch
         .summary
         .iter()
-        .map(|r| display_name(r).chars().count())
+        .map(|r| shorten(&display_name(r), NAME_MAX))
+        .collect();
+    let name_w = names
+        .iter()
+        .map(|n| n.chars().count())
         .max()
         .unwrap_or(4)
-        .clamp(4, 40);
-    let cell_w = if cols.len() >= 10 { 3 } else { 2 };
+        .max(4);
 
-    out.push_str(&format!("{:<name_w$} ", "file"));
-    for i in 1..=cols.len() {
-        out.push_str(&format!("{:>cell_w$}", i));
-    }
-    out.push('\n');
-
-    for row in &batch.summary {
-        let name = truncate(&display_name(row), name_w);
-        out.push_str(&format!("{name:<name_w$} "));
-        for c in &cols {
-            let g = row
-                .statuses
-                .iter()
-                .find(|s| &s.source == c)
-                .map(|s| glyph(s.status))
-                .unwrap_or(" ");
-            out.push_str(&format!("{g:>cell_w$}"));
-        }
+    out.push_str(&format!(
+        "{} present   {} absent   {} inconclusive   {} not applicable\n",
+        glyph(Status::Present),
+        glyph(Status::Absent),
+        glyph(Status::Inconclusive),
+        glyph(Status::NotApplicable),
+    ));
+    // As many columns to a table as the width allows, and never fewer than one.
+    let mark = |r: usize, source: &str| status_of(&batch.summary[r], source).map_or(" ", &glyph);
+    let mut rest = &grid[..];
+    while !rest.is_empty() {
+        let fits = |n: usize| width.is_none_or(|w| block_width(name_w, &laid_out(&rest[..n])) <= w);
+        let take = (1..=rest.len()).rev().find(|&n| fits(n)).unwrap_or(1);
         out.push('\n');
-        let detail = detail_line(row);
-        if !detail.is_empty() {
-            out.push_str(&format!("{:<name_w$} {detail}\n", ""));
-        }
+        out.push_str(&grid_block(&rest[..take], &names, name_w, &frame, &mark));
+        rest = &rest[take..];
     }
+    if !left_out.is_empty() {
+        out.push_str(&format!(
+            "Not applicable to any of these files, so not shown: {}.\n",
+            left_out.join(", ")
+        ));
+    }
+
+    // What the manifest and the XMP say, as a table of its own: the long cell last.
+    let said: Vec<(String, String)> = batch
+        .summary
+        .iter()
+        .map(|r| (xmp_detail(r), manifest_detail(r)))
+        .collect();
+    let any_xmp = said.iter().any(|(x, _)| !x.is_empty());
+    let any_manifest = said.iter().any(|(_, m)| !m.is_empty());
+    if any_xmp || any_manifest {
+        let dash = |s: &str| {
+            if s.is_empty() {
+                glyph(Status::NotApplicable).to_string()
+            } else {
+                s.to_string()
+            }
+        };
+        let mut headings = vec!["file"];
+        if any_xmp {
+            headings.push("xmp");
+        }
+        if any_manifest {
+            headings.push("manifest");
+        }
+        // What is left of the line for the manifest cell, once the other two are in.
+        let xmp_w = said
+            .iter()
+            .map(|(x, _)| dash(x).chars().count())
+            .max()
+            .unwrap_or(3)
+            .max(3);
+        let taken = 1 + name_w + 3 + if any_xmp { xmp_w + 3 } else { 0 } + 3;
+        let room = width.map(|w| w.saturating_sub(taken).max(24));
+        let rows: Vec<Vec<Vec<String>>> = names
+            .iter()
+            .zip(&said)
+            .map(|(name, (xmp, manifest))| {
+                let mut row = vec![vec![name.clone()]];
+                if any_xmp {
+                    row.push(vec![dash(xmp)]);
+                }
+                if any_manifest {
+                    row.push(match room {
+                        Some(w) => wrapped(&dash(manifest), w),
+                        None => vec![dash(manifest)],
+                    });
+                }
+                row
+            })
+            .collect();
+        out.push('\n');
+        out.push_str(&framed(&headings, &rows, &frame));
+    }
+
     // Per-layer counts: a fingerprint match in the container layer is a Present
     // too, and lumping it with a valid manifest misleads. Only layers in which a
     // source reported are counted: "mark present 0" where no watermark source exists
@@ -413,7 +756,7 @@ pub fn render_matrix(batch: &Batch, glyph: impl Fn(Status) -> &'static str) -> S
     .map(|(layer, label)| format!("{label} {}", batch.files_with_present_in(layer)))
     .collect();
     out.push_str(&format!(
-        "{} file{}: {}\n",
+        "\n{} file{}: {}\n",
         batch.summary.len(),
         if batch.summary.len() == 1 { "" } else { "s" },
         counts.join(", "),
@@ -545,14 +888,19 @@ fn display_name(row: &FileRow) -> String {
     }
 }
 
-fn truncate(s: &str, w: usize) -> String {
+/// `s` in at most `w` characters: a longer one keeps both ends and loses its middle
+/// to `…`. Corpus file names say the device first and the scene last, and both are
+/// what tells two rows apart.
+fn shorten(s: &str, w: usize) -> String {
     let n = s.chars().count();
-    if n <= w {
-        s.to_string()
-    } else {
-        let keep: String = s.chars().skip(n - (w - 1)).collect();
-        format!("…{keep}")
+    if n <= w || w < 3 {
+        return s.to_string();
     }
+    let head = (w - 1).div_ceil(2);
+    let tail = w - 1 - head;
+    let start: String = s.chars().take(head).collect();
+    let end: String = s.chars().skip(n - tail).collect();
+    format!("{start}…{end}")
 }
 
 /// Host part of a URL for display; the whole string when it has no scheme.
@@ -563,15 +911,18 @@ fn host_of(url: &str) -> &str {
         .unwrap_or(url)
 }
 
-/// One line of named columns under a row; empty when neither layer said anything.
-fn detail_line(row: &FileRow) -> String {
+/// What the manifest layer said about a file, for the matrix's second table: a
+/// reference that was not fetched, or the validation state with the generator, the
+/// signer, the declared source types and where the manifest was fetched from.
+/// Empty when it said none of these.
+fn manifest_detail(row: &FileRow) -> String {
     let mut parts: Vec<String> = Vec::new();
     let m = &row.manifest;
     if let Some(url) = &m.remote_manifest_url {
-        parts.push(format!("manifest remote at {}, not fetched", host_of(url)));
+        parts.push(format!("remote at {}, not fetched", host_of(url)));
     }
     if let Some(state) = &m.validation_state {
-        let mut s = format!("manifest {state}");
+        let mut s = state.clone();
         if let Some(g) = &m.claim_generator {
             s.push_str(&format!(" · {g}"));
         }
@@ -587,21 +938,27 @@ fn detail_line(row: &FileRow) -> String {
         }
         parts.push(s);
     }
-    let k = &row.marking;
-    if let Some(n) = k.xmp_packets {
-        let mut s = if n == 0 {
-            "xmp none".to_string()
-        } else if k.digital_source_type.is_empty() {
-            "xmp present, no DigitalSourceType".to_string()
-        } else {
-            format!("xmp {}", k.digital_source_type.join(", "))
-        };
-        if k.manifest_container_present == Some(true) && m.validation_state.is_none() {
-            s.push_str(" · c2pa container present");
-        }
-        parts.push(s);
-    }
     parts.join(" | ")
+}
+
+/// What the marking source read from a file's XMP, for the matrix's second table.
+/// Empty when it did not report on the file.
+fn xmp_detail(row: &FileRow) -> String {
+    let k = &row.marking;
+    let Some(n) = k.xmp_packets else {
+        return String::new();
+    };
+    let mut s = if n == 0 {
+        "none".to_string()
+    } else if k.digital_source_type.is_empty() {
+        "present, no DigitalSourceType".to_string()
+    } else {
+        k.digital_source_type.join(", ")
+    };
+    if k.manifest_container_present == Some(true) && row.manifest.validation_state.is_none() {
+        s.push_str(" · c2pa container present");
+    }
+    s
 }
 
 #[cfg(test)]
@@ -932,34 +1289,210 @@ mod tests {
         assert_eq!(back.summary, b.summary);
     }
 
-    #[test]
-    fn matrix_has_legend_grid_and_detail_lines() {
-        let b = Batch::new(tool(), vec![chatgpt_png()]);
-        let glyph = |s: Status| match s {
+    fn ascii(s: Status) -> &'static str {
+        match s {
             Status::Present => "*",
             Status::Absent => "o",
             Status::Inconclusive => "?",
             Status::NotApplicable => "-",
-        };
-        let text = render_matrix(&b, glyph);
-        let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[0].starts_with("columns: 1 c2pa · 2 png_writer"));
-        assert!(lines[1].starts_with("file"));
-        assert!(lines[2].starts_with("navy_suit.png"));
-        assert!(lines[2].ends_with("* ? o -"), "{}", lines[2]);
-        assert!(lines[3].contains("manifest Trusted · OpenAI Media Service API · signed by OpenAI OpCo, LLC · trainedAlgorithmicMedia"));
-        assert!(lines[3].contains("| xmp none"));
-        assert!(
-            !lines[3].contains("c2pa container present"),
-            "redundant when manifest column is set"
-        );
-        // No row in the mark layer, so it is not counted; without a run record the
-        // batch cannot say whether it was asked for, and says nothing.
+        }
+    }
+
+    fn unicode(s: Status) -> &'static str {
+        match s {
+            Status::Present => "●",
+            Status::Absent => "○",
+            Status::Inconclusive => "◌",
+            Status::NotApplicable => "–",
+        }
+    }
+
+    #[test]
+    fn matrix_is_a_key_two_framed_tables_and_the_counts() {
+        let b = Batch::new(tool(), vec![chatgpt_png()]);
+        // Every column is headed by its source's name under its layer; the classifier
+        // applies to no file and is named under the grid; the XMP cell leaves out
+        // "c2pa container present" beside a manifest that was read. No row in the
+        // mark layer, so it is not counted; without a run record the batch cannot say
+        // whether it was asked for, and says nothing.
         assert_eq!(
-            lines[4],
-            "1 file: manifest present 1, blind present 0, container 0"
+            render_matrix(&b, ascii, None),
+            "\
+* present   o absent   ? inconclusive   - not applicable
+
++---------------+----------+-------------------+
+|               | Manifest | Container         |
+|               +----------+--------+----------+
+|               |          |  png   | marking  |
+| file          |   c2pa   | writer | metadata |
++---------------+----------+--------+----------+
+| navy_suit.png |    *     |   ?    |    o     |
++---------------+----------+--------+----------+
+Not applicable to any of these files, so not shown: a_classifier.
+
++---------------+------+-------------------------------------------------------------------------------------------+
+| file          | xmp  | manifest                                                                                  |
++---------------+------+-------------------------------------------------------------------------------------------+
+| navy_suit.png | none | Trusted · OpenAI Media Service API · signed by OpenAI OpCo, LLC · trainedAlgorithmicMedia |
++---------------+------+-------------------------------------------------------------------------------------------+
+
+1 file: manifest present 1, blind present 0, container 0
+"
         );
-        assert_eq!(lines.len(), 5);
+    }
+
+    /// A file with one source in the manifest layer and `sources` in the container
+    /// layer, all absent.
+    fn plain_file(name: &str, sources: &[&str]) -> Inspection {
+        let mut evidence = vec![ev(Layer::Manifest, "c2pa", Status::Absent, json!({}))];
+        evidence.extend(
+            sources
+                .iter()
+                .map(|s| ev(Layer::Container, s, Status::Absent, json!({}))),
+        );
+        insp(&format!("/tmp/{name}"), evidence)
+    }
+
+    #[test]
+    fn a_layer_spans_its_columns_and_a_long_source_name_is_a_heading_of_several_lines() {
+        let sources = ["jpeg_quant", "data_mining_reservation"];
+        let b = Batch::new(
+            tool(),
+            vec![
+                plain_file("a.jpg", &sources),
+                plain_file("bbbbbb.jpg", &sources),
+            ],
+        );
+        assert_eq!(
+            render_matrix(&b, unicode, None),
+            "\
+● present   ○ absent   ◌ inconclusive   – not applicable
+
+┌────────────┬──────────┬─────────────────────┐
+│            │ Manifest │ Container           │
+│            ├──────────┼───────┬─────────────┤
+│            │          │       │    data     │
+│            │          │ jpeg  │   mining    │
+│ file       │   c2pa   │ quant │ reservation │
+├────────────┼──────────┼───────┼─────────────┤
+│ a.jpg      │    ○     │   ○   │      ○      │
+│ bbbbbb.jpg │    ○     │   ○   │      ○      │
+└────────────┴──────────┴───────┴─────────────┘
+
+2 files: manifest present 0, container 0
+"
+        );
+        // ASCII marks, ASCII frame: nothing a plain terminal cannot show.
+        let plain = render_matrix(&b, ascii, None);
+        assert!(plain.is_ascii(), "{plain}");
+    }
+
+    #[test]
+    fn a_grid_wider_than_the_line_is_several_tables_and_nothing_is_cut_off() {
+        let sources = [
+            "jpeg_quant",
+            "exif_consistency",
+            "data_mining_reservation",
+            "embedded_identifiers",
+            "composite_statement",
+        ];
+        let b = Batch::new(tool(), vec![plain_file("photo__s01__1.jpg", &sources)]);
+        let whole = render_matrix(&b, ascii, None);
+        assert_eq!(whole.matches("| file ").count(), 1, "{whole}");
+        // The longest line of a table's frame; the key and the counts are sentences.
+        let longest = |text: &str| {
+            text.lines()
+                .filter(|l| l.starts_with(['+', '|']))
+                .map(|l| l.chars().count())
+                .max()
+                .unwrap()
+        };
+        let full = longest(&whole);
+        for width in [full, full - 1, 70, 50, 20] {
+            let text = render_matrix(&b, ascii, Some(width));
+            let tables = text.matches("| file ").count();
+            assert_eq!(tables == 1, width == full, "{width}: {text}");
+            // Every table has the file's name, and every source is a heading once.
+            assert_eq!(
+                text.matches("| photo__s01__1.jpg ").count(),
+                tables,
+                "{text}"
+            );
+            for word in [
+                "c2pa",
+                "quant",
+                "consistency",
+                "reservation",
+                "identifiers",
+                "statement",
+            ] {
+                assert_eq!(text.matches(word).count(), 1, "{word} at {width}: {text}");
+            }
+            // It fits, unless the line is too short for the names and one column.
+            if width >= 50 {
+                assert!(longest(&text) <= width, "{width}: {text}");
+            }
+        }
+        // Too narrow for anything: still one column to a table, six tables.
+        let narrow = render_matrix(&b, ascii, Some(20));
+        assert_eq!(narrow.matches("| file ").count(), 6, "{narrow}");
+    }
+
+    #[test]
+    fn a_long_manifest_cell_is_broken_at_its_separators_when_the_line_is_short() {
+        let b = Batch::new(tool(), vec![chatgpt_png()]);
+        let text = render_matrix(&b, ascii, Some(70));
+        for line in [
+            "| navy_suit.png | none | Trusted · OpenAI Media Service API |",
+            "|               |      | · signed by OpenAI OpCo, LLC       |",
+            "|               |      | · trainedAlgorithmicMedia          |",
+        ] {
+            assert!(text.contains(line), "{line}\n{text}");
+        }
+        assert_eq!(wrapped("a · bb · ccc", 6), ["a · bb", "· ccc"]);
+        assert_eq!(wrapped("long-part · b", 4), ["long-part", "· b"]);
+        assert_eq!(wrapped("-", 24), ["-"]);
+    }
+
+    #[test]
+    fn a_source_is_left_out_only_when_it_applies_to_no_file() {
+        let one = |name: &str, png: Status| {
+            insp(
+                name,
+                vec![
+                    ev(Layer::Container, "jpeg_quant", Status::Absent, json!({})),
+                    ev(Layer::Container, "png_writer", png, json!({})),
+                ],
+            )
+        };
+        // It applies to one file of two: a column, with a dash on the other row.
+        let mixed = Batch::new(
+            tool(),
+            vec![
+                one("/tmp/a.jpg", Status::NotApplicable),
+                one("/tmp/b.png", Status::Absent),
+            ],
+        );
+        let text = render_matrix(&mixed, ascii, None);
+        assert!(text.contains("| quant | writer |"), "{text}");
+        assert!(text.contains("| a.jpg |   o   |   -    |"), "{text}");
+        assert!(!text.contains("not shown"), "{text}");
+        // Nothing applies to anything: the columns stay, or there would be no grid.
+        let none = Batch::new(
+            tool(),
+            vec![insp(
+                "/tmp/a.bin",
+                vec![ev(
+                    Layer::Container,
+                    "png_writer",
+                    Status::NotApplicable,
+                    json!({}),
+                )],
+            )],
+        );
+        let text = render_matrix(&none, ascii, None);
+        assert!(text.contains("| a.bin |     -     |"), "{text}");
+        assert!(!text.contains("not shown"), "{text}");
     }
 
     #[test]
@@ -985,7 +1518,7 @@ mod tests {
             ]
         };
         // Every layer asked for, sources in two of them.
-        let text = render_matrix(&with(asked(&Layer::ALL), rows()), glyph);
+        let text = render_matrix(&with(asked(&Layer::ALL), rows()), glyph, None);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[lines.len() - 2],
@@ -1000,10 +1533,11 @@ mod tests {
         let text = render_matrix(
             &with(asked(&[Layer::Manifest, Layer::Container]), rows()),
             glyph,
+            None,
         );
         assert!(text.ends_with("1 file: manifest present 0, container 1\n"));
         // Only an empty layer was asked for: no grid, and the reason.
-        let text = render_matrix(&with(asked(&[Layer::Mark]), vec![]), glyph);
+        let text = render_matrix(&with(asked(&[Layer::Mark]), vec![]), glyph, None);
         assert_eq!(
             text,
             "(no evidence)\nNo source in this build: Mark. No watermark was looked for; a layer \
@@ -1028,8 +1562,11 @@ mod tests {
             Some("https://cai-manifests.adobe.com/manifests/urn-x")
         );
         let b = Batch::new(tool(), vec![i]);
-        let text = render_matrix(&b, |_| "x");
-        assert!(text.contains("manifest remote at cai-manifests.adobe.com, not fetched"));
+        let text = render_matrix(&b, |_| "x", None);
+        assert!(
+            text.contains("| ff.png | remote at cai-manifests.adobe.com, not fetched |"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -1054,8 +1591,8 @@ mod tests {
         );
         assert_eq!(row.manifest.remote_manifest_url, None);
         let b = Batch::new(tool(), vec![i]);
-        let text = render_matrix(&b, |_| "x");
-        assert!(text.contains("manifest Trusted"), "{text}");
+        let text = render_matrix(&b, |_| "x", None);
+        assert!(text.contains("| Trusted · signed by Adobe Inc. "), "{text}");
         assert!(
             text.contains("fetched from cai-manifests.adobe.com"),
             "{text}"
@@ -1092,8 +1629,13 @@ mod tests {
             )],
         );
         let b = Batch::new(tool(), vec![i]);
-        let text = render_matrix(&b, |_| "x");
-        assert!(text.contains("xmp none · c2pa container present"));
+        let text = render_matrix(&b, |_| "x", None);
+        assert!(
+            text.contains("| a.png | none · c2pa container present |"),
+            "{text}"
+        );
+        // The manifest layer did not report, so the second table has no column for it.
+        assert!(!text.contains("manifest"), "{text}");
     }
 
     #[test]
@@ -1129,9 +1671,33 @@ mod tests {
     }
 
     #[test]
-    fn long_names_are_truncated_from_the_left() {
-        assert_eq!(truncate("abcdefghij", 6), "…fghij");
-        assert_eq!(truncate("abc", 6), "abc");
+    fn a_long_name_keeps_both_ends() {
+        assert_eq!(shorten("abcdefghij", 6), "abc…ij");
+        assert_eq!(shorten("abcdefghij", 7), "abc…hij");
+        assert_eq!(shorten("abcdefghij", 10), "abcdefghij");
+        assert_eq!(shorten("abc", 6), "abc");
+        // A name longer than the grid allows is shortened in the grid.
+        let long = format!("/tmp/pixel9fold__{}__s05__1.jpg", "x".repeat(60));
+        let b = Batch::new(
+            tool(),
+            vec![insp(
+                &long,
+                vec![ev(
+                    Layer::Container,
+                    "jpeg_quant",
+                    Status::Absent,
+                    json!({}),
+                )],
+            )],
+        );
+        let text = render_matrix(&b, |_| "x", None);
+        let row = text
+            .lines()
+            .find(|l| l.starts_with("| pixel9fold__"))
+            .unwrap();
+        assert!(row.contains("…") && row.contains("__s05__1.jpg |"), "{row}");
+        let name = row.split('|').nth(1).unwrap().trim();
+        assert_eq!(name.chars().count(), NAME_MAX);
     }
 
     #[test]

@@ -34,6 +34,10 @@ hex = "0.4"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 clap = { version = "4", features = ["derive"] }
+# The width of the terminal, for `ht inspect --batch`: a matrix wider than the
+# terminal is printed as several tables. Small; its own dependencies (rustix,
+# windows-sys) are in the build already.
+terminal_size = "0.4"
 # Dynamic (runtime) shell completion: `COMPLETE=<shell> ht`.
 clap_complete = { version = "4.6", features = ["unstable-dynamic"] }
 rayon = "1"

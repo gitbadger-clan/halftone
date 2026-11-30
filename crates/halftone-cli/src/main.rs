@@ -490,6 +490,21 @@ fn run_info(o: &RegistryOpts, want: &dyn Fn(Layer) -> bool) -> RunInfo {
     }
 }
 
+/// How many characters a line of the batch matrix may take: the terminal's width
+/// when stdout is a terminal; otherwise `$COLUMNS` when it holds a number;
+/// otherwise no limit, since a file or a pipe has no edge to wrap at.
+fn line_width() -> Option<usize> {
+    if let Some((terminal_size::Width(w), _)) = terminal_size::terminal_size_of(std::io::stdout()) {
+        return Some(usize::from(w));
+    }
+    std::env::var("COLUMNS")
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+        .filter(|w| *w > 0)
+}
+
 fn tool() -> ToolInfo {
     ToolInfo {
         name: "halftone".into(),
@@ -868,7 +883,7 @@ fn inspect(a: InspectArgs) -> Result<()> {
         } else {
             print!(
                 "{}",
-                halftone_core::render_matrix(&batch, |s| s.glyph(glyphs))
+                halftone_core::render_matrix(&batch, |s| s.glyph(glyphs), line_width())
             );
         }
     }
