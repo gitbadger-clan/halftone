@@ -62,6 +62,10 @@ COLLECTOR = ROOT / "scripts" / "differential.py"
 # values in them, never the values (lib/corpuskey.py).
 PUBLIC_STRATA = corpuskey.PUBLIC_STRATA
 MULTIPART = "08-multipart"
+# The inputs other strata are made from, not test cases (its SOURCE.md says so). It
+# matches the stratum pattern, and with an expectations.json the differential test
+# would compare its files like any stratum's, so it is refused by name.
+INPUTS_ONLY = "00-base"
 STRATUM = re.compile(r"^\d\d-")
 EXAMPLES = """
 Examples:
@@ -183,8 +187,16 @@ def main(
         print("      Fingerprints in the private strata's expectations.json depend on it. If it is lost,\n"
               "      create a new one and re-collect those strata; nothing else is lost with it.")
         raise typer.Exit(0)
+    stray = CORPUS / INPUTS_ONLY / "expectations.json"
+    if stray.is_file():
+        die(f"{rel(stray)} exists, and {INPUTS_ONLY} is not a stratum: it holds the inputs other strata "
+            "are made from. With that file the differential test compares its files as test cases. "
+            "Delete the file, then collect again.", 2)
     if strata:
         chosen = list(dict.fromkeys(resolve(s) for s in strata))
+        if any(s.name == INPUTS_ONLY for s in chosen):
+            die(f"{INPUTS_ONLY} is not collected: it holds the inputs other strata are made from, not test "
+                f"cases (see {rel(CORPUS / INPUTS_ONLY / 'SOURCE.md')}). Leave it out.", 2)
     else:
         chosen = [d for d in strata_dirs() if (d / "expectations.json").is_file()]
         if not chosen:
@@ -326,5 +338,5 @@ def main(
 if __name__ == "__main__":
     from complete import serve  # tab completion (lib/complete.py); returns unless asked
 
-    serve(app, values={"strata": lambda: [d.name for d in strata_dirs()]})
+    serve(app, values={"strata": lambda: [d.name for d in strata_dirs() if d.name != INPUTS_ONLY]})
     app()
