@@ -75,9 +75,12 @@ impl Profile {
 /// What was found where a container keeps its profile.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Found {
-    /// No profile, or a container this module does not look into.
+    /// The container was looked into and holds no profile.
     #[default]
     None,
+    /// A container this module does not look into (HEIF, AVIF): whether it holds a
+    /// profile is not known, and that is not the same as holding none.
+    NotRead,
     /// A profile is there and could not be read; the reason, for a rationale.
     Unreadable(String),
     /// The profile.
@@ -98,10 +101,11 @@ impl Found {
         matches!(self, Found::Unreadable(_))
     }
 
-    /// One word for `details`: `absent`, `unreadable` or `read`.
+    /// One word for `details`: `absent`, `not_read`, `unreadable` or `read`.
     pub fn state(&self) -> &'static str {
         match self {
             Found::None => "absent",
+            Found::NotRead => "not_read",
             Found::Unreadable(_) => "unreadable",
             Found::Profile(_) => "read",
         }
@@ -129,13 +133,13 @@ fn squeeze(s: &str) -> String {
 }
 
 /// Read the profile an asset embeds. JPEG, PNG and WebP; anything else is
-/// [`Found::None`].
+/// [`Found::NotRead`].
 pub fn read(a: &Asset) -> Found {
     let bytes = match a.mime.as_str() {
         "image/jpeg" => jpeg_profile(&a.bytes),
         "image/png" => png_profile(&a.bytes),
         "image/webp" => webp_profile(&a.bytes),
-        _ => None,
+        _ => return Found::NotRead,
     };
     match bytes {
         None => Found::None,
@@ -596,6 +600,13 @@ mod tests {
         ] {
             assert_eq!(read(&asset(bytes)), Found::None);
         }
+        // A container that is not looked into: whether it holds a profile is not
+        // known, and the word for that is not "absent".
+        let heic = asset(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic".to_vec());
+        assert_eq!(heic.mime, "image/heif");
+        assert_eq!(read(&heic), Found::NotRead);
+        assert_eq!(read(&heic).state(), "not_read");
+        assert!(!read(&heic).unreadable() && read(&heic).profile().is_none());
     }
 
     #[test]
