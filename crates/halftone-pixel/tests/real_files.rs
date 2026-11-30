@@ -24,7 +24,7 @@ fn stat(name: &str) -> (f64, f64) {
     assert_eq!(
         ev.status,
         Status::Inconclusive,
-        "dark mode never verdicts: {}",
+        "without a threshold the source never gives a verdict: {}",
         ev.rationale
     );
     (

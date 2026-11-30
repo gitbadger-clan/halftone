@@ -141,12 +141,14 @@ pub fn lattice_stats(r: &Plane) -> LatticeStats {
 
 /// Decoder-lattice evidence source.
 ///
-/// Dark mode (`threshold: None`, the default): always `Inconclusive`, statistic
-/// reported — run it like this until a calibration exists. With a threshold:
+/// Without a threshold (`threshold: None`, the default; "dark" in the sense of a
+/// feature shipped switched off, nothing to do with how dark a picture is): always
+/// `Inconclusive`, statistic reported. Run it like this until a calibration exists.
+/// With a threshold:
 /// `Present` above it (if enough tiles agree), `Absent` below.
 #[derive(Debug, Default)]
 pub struct LatticeSource {
-    /// Decision threshold on the median tile contrast. `None` = dark mode.
+    /// Decision threshold on the median tile contrast. `None`: measure, give no verdict.
     pub threshold: Option<f64>,
 }
 
@@ -236,8 +238,9 @@ impl EvidenceSource for LatticeSource {
             None => (
                 Status::Inconclusive,
                 format!(
-                    "Dark mode: period-8 lattice contrast is {:.4} ({}% of tiles consistent). No \
-                     verdict — this statistic has no calibrated threshold yet.",
+                    "Measured, not judged: period-8 lattice contrast is {:.4} ({}% of tiles \
+                     consistent). This statistic has no calibrated threshold in this build, so \
+                     the source gives no verdict either way.",
                     stats.median,
                     (stats.consistent_tiles * 100.0).round()
                 ),

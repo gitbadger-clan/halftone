@@ -181,12 +181,14 @@ upper-case `.PNG` the device gave them.
   `embedded_identifiers` lists nothing for any of the four. What is left is
   an unsigned comment that it is a screenshot, a local time, and a pixel size
   that is this display's.
-- `pixel_lattice` gives no verdict on any file here. It runs without a
-  calibrated threshold, and its rationale calls that state "dark mode": the
-  words describe the source, not the image. Its statistic: macOS PNG 0.0207,
-  Fold Calculator 0.0026, iPad 0.0097 (Home Screen), 0.0114 (Calculator),
-  0.0302 (web) and 0.0167 (photo). This line used to say the files "read as
-  dark-mode images", which misread that rationale; corrected 2026-11-24.
+- `pixel_lattice` gives no verdict on any file here: it runs without a
+  calibrated threshold, so it measures and does not judge. Its statistic:
+  macOS PNG 0.0207, Fold Calculator 0.0026, iPad 0.0097 (Home Screen),
+  0.0114 (Calculator), 0.0302 (web) and 0.0167 (photo). Until 2026-11-30
+  its rationale began "Dark mode:", which named that state of the source,
+  not the image; an earlier version of this line misread it as "dark-mode
+  images" (corrected 2026-11-24). The rationale now begins "Measured, not
+  judged:".
 
 ## Privacy
 

@@ -295,13 +295,15 @@ never touch the network. `survive`, `bench` and the differential harness never f
 Do not enable fetching in a service that inspects untrusted uploads: the URL comes from
 the file, and a public name can still resolve to a private address.
 
-## Pixel layer (dark mode)
+## Pixel layer (measured, no verdict yet)
 
 `halftone-pixel` is the first crate that decodes pixels (via `image`); still model-free.
 `pixel_lattice` measures the period-8 residual energy rhythm left by latent-diffusion
 decoders — and equally by earlier JPEG compression re-saved losslessly and by
 nearest-neighbour 8× upscales, which the rationale names. PNG and lossless WebP only.
-It ships **dark**: `threshold: None`, verdict always `Inconclusive`, statistic reported.
+It ships without a threshold: `threshold: None`, verdict always `Inconclusive`,
+statistic reported. Its rationale says "measured, not judged"; that is a state of
+the source, not a property of the picture.
 Promote it by constructing it with the threshold from its calibration file once
 `ht bench` has produced one on ≥300 stratified real negatives with zero hits.
 
