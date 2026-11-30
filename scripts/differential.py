@@ -289,7 +289,9 @@ def embedded_facts(d: dict) -> dict:
     standard colour space on the list both sides read. From Apple's MakerNote, four
     fields under ExifTool's names: the run time as the count the camera wrote (-n), and
     three identifiers. One of them, ImageCaptureRequestID, ExifTool keeps among its
-    unknown tags, which is why exiftool_facts passes -u."""
+    unknown tags, which is why exiftool_facts passes -u. Also EXIF CompositeImage as
+    the number written (composite_image, null when the file has none), which
+    composite_statement reads."""
     rights: list[tuple[str, str]] = []
     ids: list[tuple[str, str]] = []
 
@@ -413,10 +415,13 @@ def embedded_facts(d: dict) -> dict:
              for v in each(vs)]
     credit = any(tidy(v).lower() in VENDOR_CREDIT_PHRASES
                  for v in text("XMP-photoshop:Credit") + text("IPTC:Credit"))
+    # EXIF CompositeImage as its number (-n): 2 and 3 say the picture is a composite.
+    composite = next((v for v in each(d.get("ExifIFD:CompositeImage")) if isinstance(v, int)), None)
     return {
         "vendor_ai": {"contains_ai_generated_content": flags, "credit_phrase": credit},
         "rights": [{"field": f, "value": v} for f, v in rights],
         "identifiers": [{"field": f, "value": v} for f, v in ids],
+        "composite_image": composite,
     }
 
 
@@ -436,7 +441,7 @@ def exiftool_facts(p: Path) -> dict:
         "exiftool", "-j", "-G1", "-a", "-struct", "-n", "-u",
         "-XMP:all", "-IPTC:all", "-IFD0:Artist", "-IFD0:Copyright",
         "-ExifIFD:SerialNumber", "-ExifIFD:LensSerialNumber", "-ExifIFD:OwnerName",
-        "-ExifIFD:ImageUniqueID",
+        "-ExifIFD:ImageUniqueID", "-ExifIFD:CompositeImage",
         "-Apple:RunTimeValue", "-Apple:PhotoIdentifier", "-Apple:ImageCaptureRequestID",
         "-Apple:ContentIdentifier",
         "-ICC_Profile:ProfileDescription*", "-ICC-header:ProfileClass",

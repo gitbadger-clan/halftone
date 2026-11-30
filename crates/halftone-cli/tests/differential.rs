@@ -485,11 +485,11 @@ fn listed(items: &Value, file: &str, values: &Values, halftone: bool) -> Vec<Str
     out
 }
 
-/// vendor_ai_flag, rights_statements and embedded_identifiers against ExifTool's
-/// reading of the same fields (`exiftool.embedded`, collected under Halftone's field
-/// names), and against the intended statuses of the synthetic cases. Ground truth
-/// collected before the collector recorded these fields has no such key and is not
-/// compared.
+/// vendor_ai_flag, rights_statements, embedded_identifiers, live_photo and
+/// composite_statement against ExifTool's reading of the same fields
+/// (`exiftool.embedded`, collected under Halftone's field names), and against the
+/// intended statuses of the synthetic cases. Ground truth collected before the
+/// collector recorded these fields has no such key and is not compared.
 fn compare_embedded(
     name: &str,
     file: &str,
@@ -597,6 +597,26 @@ fn compare_embedded(
         let got_live = evidence(insp, "live_photo").is_some_and(|e| e["status"] == "present");
         push("live_photo.present", show(wants_live), show(got_live));
     }
+    // The composite statement: the number ExifTool reads from EXIF CompositeImage, and
+    // Present exactly when it is 2 or 3. Ground truth collected before 2026-11-27 has
+    // no such key and is not compared; the run says for how many files (see
+    // `lacks_composite`).
+    if let Some(want) = ex.get("composite_image") {
+        let source = evidence(insp, "composite_statement");
+        let got = source.map_or(Value::Null, |e| e["details"]["value"].clone());
+        push(
+            "composite_statement.value",
+            want.to_string(),
+            got.to_string(),
+        );
+        let wants_present = matches!(want.as_u64(), Some(2 | 3));
+        let got_present = source.is_some_and(|e| e["status"] == "present");
+        push(
+            "composite_statement.present",
+            show(wants_present),
+            show(got_present),
+        );
+    }
     // The synthetic cases also state what each source must say.
     for (field, key, source) in [
         ("intended.vendor_ai.status", "vendor_ai", "vendor_ai_flag"),
@@ -611,6 +631,14 @@ fn compare_embedded(
             push(field, want.to_string(), status(source));
         }
     }
+}
+
+/// True when a file's ground truth records embedded fields but was collected before
+/// the composite statement was one of them, so that field is not compared for it.
+fn lacks_composite(exp: &Value) -> bool {
+    exp["exiftool"]["embedded"]
+        .as_object()
+        .is_some_and(|e| !e.contains_key("composite_image"))
 }
 
 /// Compare one file. `trust_exact` is whether c2patool ran with the same anchors as ht.
@@ -1462,10 +1490,12 @@ fn halftone_agrees_with_exiftool_and_c2patool() {
         let mut known: Vec<Known> = Vec::new();
         let (mut signal_files, mut signal_nodes) = (0usize, 0usize);
         let (mut conformance_files, mut conformance_checks) = (0usize, 0usize);
+        let mut without_composite = 0usize;
         for (name, e) in files_obj {
             if !dir.join(name).is_file() {
                 continue; // already reported as missing
             }
+            without_composite += usize::from(lacks_composite(e));
             let sha = e["sha256"].as_str().unwrap_or("");
             let key = if by_name {
                 Path::new(name)
@@ -1532,6 +1562,11 @@ fn halftone_agrees_with_exiftool_and_c2patool() {
             files_obj.len(),
             dis.len(),
         );
+        if without_composite > 0 {
+            println!(
+                "differential[{label}]: composite statement not compared on {without_composite} file(s): this ground truth predates it; collect the stratum again to include it"
+            );
+        }
         match &values {
             Values::Clear => {}
             Values::Keyed(_) => println!(
@@ -2481,6 +2516,109 @@ mod rubric_exemption_rule {
         let invalid = json!({"credentio": {"failures": ["assertion.dataHash.mismatch"]},
                              "c2patool": {"validation_state": "Invalid"}});
         assert!(rubric_exemption(&invalid, &insp(json!({}))).is_none());
+    }
+}
+
+#[cfg(test)]
+mod composite_rule {
+    use super::*;
+    use serde_json::json;
+
+    /// What Halftone reported, as the one source this rule reads.
+    fn inspection(status: &str, value: Value) -> Value {
+        json!({ "evidence": [
+            { "source": { "name": "composite_statement" }, "status": status,
+              "details": { "value": value } },
+        ]})
+    }
+
+    /// Ground truth with the three older embedded fields empty and this one as given.
+    fn truth(composite: Option<Value>) -> Value {
+        let mut embedded = json!({
+            "vendor_ai": { "contains_ai_generated_content": [], "credit_phrase": false },
+            "rights": [], "identifiers": [],
+        });
+        if let Some(c) = composite {
+            embedded["composite_image"] = c;
+        }
+        json!({ "exiftool": { "mime": "image/jpeg", "embedded": embedded } })
+    }
+
+    fn rows(exp: &Value, insp: &Value) -> Vec<(String, String, String)> {
+        let (mut out, mut known) = (Vec::new(), Vec::new());
+        compare_embedded(
+            "s/a.jpg",
+            "a.jpg",
+            exp,
+            insp,
+            &Values::Clear,
+            &mut out,
+            &mut known,
+        );
+        assert!(known.is_empty());
+        out.into_iter()
+            .map(|d| (d.field.to_string(), d.expected, d.got))
+            .collect()
+    }
+
+    #[test]
+    fn the_number_and_the_status_agree_for_every_defined_value_and_for_none() {
+        for (value, status) in [
+            (json!(2), "present"),
+            (json!(3), "present"),
+            (json!(1), "absent"),
+            (json!(0), "inconclusive"),
+            (Value::Null, "absent"),
+        ] {
+            let got = rows(
+                &truth(Some(value.clone())),
+                &inspection(status, value.clone()),
+            );
+            assert!(got.is_empty(), "{value}: {got:?}");
+        }
+    }
+
+    #[test]
+    fn another_number_is_a_row_and_so_is_a_status_that_does_not_follow_from_it() {
+        // ExifTool reads 3, Halftone 2: both composites, so the number is the one row.
+        let got = rows(&truth(Some(json!(3))), &inspection("present", json!(2)));
+        assert_eq!(
+            got,
+            [("composite_statement.value".into(), "3".into(), "2".into())]
+        );
+        // ExifTool reads the field, Halftone does not: both rows.
+        let got = rows(&truth(Some(json!(2))), &inspection("absent", Value::Null));
+        let fields: Vec<&str> = got.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(
+            fields,
+            ["composite_statement.value", "composite_statement.present"]
+        );
+        // The same number and the wrong status for it.
+        let got = rows(&truth(Some(json!(1))), &inspection("present", json!(1)));
+        assert_eq!(
+            got,
+            [(
+                "composite_statement.present".into(),
+                "false".into(),
+                "true".into()
+            )]
+        );
+        // The source did not run at all.
+        let got = rows(&truth(Some(json!(2))), &json!({ "evidence": [] }));
+        assert_eq!(got.len(), 2, "{got:?}");
+    }
+
+    #[test]
+    fn ground_truth_from_before_the_field_is_not_compared_and_is_counted() {
+        let old = truth(None);
+        assert!(rows(&old, &inspection("present", json!(2))).is_empty());
+        assert!(lacks_composite(&old));
+        // Collected with the field, whatever it holds: compared, so not counted.
+        assert!(!lacks_composite(&truth(Some(Value::Null))));
+        assert!(!lacks_composite(&truth(Some(json!(2)))));
+        // No embedded fields recorded at all: nothing this notice is about.
+        assert!(!lacks_composite(&json!({ "exiftool": {} })));
+        assert!(!lacks_composite(&json!({})));
     }
 }
 
