@@ -1,7 +1,7 @@
 {
   "c2patool_env": "XDG_CONFIG_HOME=<empty>; C2PATOOL_SETTINGS and C2PATOOL_TRUST_ANCHORS unset",
   "c2patool_settings": "[verify]\nremote_manifest_fetch = false\nocsp_fetch = false\n[[trust.anchors]] trust_kind = \"manifest\" <pem>; [[trust.anchors]] trust_kind = \"tsa\" <pem>; [trust] trust_config = <eku oids>",
-  "collected_at": "2026-11-20T09:30:23Z",
+  "collected_at": "2026-11-27T06:23:28Z",
   "conformance_rubrics": null,
   "corpus": "corpus/differential/03-synthetic",
   "files": {
@@ -18,6 +18,7 @@
           "trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -54,6 +55,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/TrainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -88,6 +90,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -130,6 +133,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -170,6 +174,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -208,6 +213,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -246,6 +252,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -284,6 +291,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -322,6 +330,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -360,6 +369,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -398,6 +408,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -436,6 +447,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -474,6 +486,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -512,6 +525,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -550,6 +564,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -590,6 +605,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -622,6 +638,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -656,6 +673,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -692,6 +710,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -728,6 +747,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -764,6 +784,7 @@
           "https://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -796,6 +817,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:Artist",
@@ -872,6 +894,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -916,6 +939,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -960,6 +984,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -1004,6 +1029,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1043,6 +1069,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1082,6 +1109,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "iim:SpecialInstructions",
@@ -1126,6 +1154,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1165,6 +1194,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
@@ -1209,6 +1239,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "png:Author",
@@ -1262,6 +1293,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1298,6 +1330,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1330,6 +1363,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1360,6 +1394,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1390,6 +1425,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1420,6 +1456,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1450,6 +1487,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -1494,6 +1532,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "iim:By-line",
@@ -1547,6 +1586,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -1595,6 +1635,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1640,6 +1681,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1681,6 +1723,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -1729,6 +1772,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -1821,6 +1865,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -1869,6 +1914,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1905,6 +1951,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/algorithmicallyEnhanced"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1941,6 +1988,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/compositeCapture"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -1977,6 +2025,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/compositeSynthetic"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2013,6 +2062,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2049,6 +2099,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/computationalCapture"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2085,6 +2136,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/dataDrivenMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2121,6 +2173,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/digitalArt"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2157,6 +2210,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2193,6 +2247,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCreation"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2229,6 +2284,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/humanEdits"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2265,6 +2321,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/minorHumanEdits"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2301,6 +2358,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/negativeFilm"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2337,6 +2395,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/positiveFilm"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2373,6 +2432,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/print"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2409,6 +2469,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/screenCapture"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2445,6 +2506,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2481,6 +2543,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/virtualRecording"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2517,6 +2580,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia/"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2553,6 +2617,7 @@
           "http://example.org/vocab/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2589,6 +2654,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/syntheticFoo"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2625,6 +2691,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2661,6 +2728,7 @@
           "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
         ],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2693,6 +2761,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2734,6 +2803,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "pdf:Author",
@@ -2800,6 +2870,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -2844,6 +2915,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [
             {
@@ -2888,6 +2960,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2918,6 +2991,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -2948,6 +3022,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {

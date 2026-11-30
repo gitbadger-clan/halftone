@@ -1,7 +1,7 @@
 {
   "c2patool_env": "XDG_CONFIG_HOME=<empty>; C2PATOOL_SETTINGS and C2PATOOL_TRUST_ANCHORS unset",
   "c2patool_settings": "[verify]\nremote_manifest_fetch = false\nocsp_fetch = false\n[[trust.anchors]] trust_kind = \"manifest\" <pem>; [[trust.anchors]] trust_kind = \"tsa\" <pem>; [trust] trust_config = <eku oids>",
-  "collected_at": "2026-11-24T13:22:38Z",
+  "collected_at": "2026-11-27T06:25:05Z",
   "conformance_rubrics": {
     "conformance-0.2-spec-2.4": "63e9dd777fbb9d1295efe086864c88475f8cae8d944ecb7b1ff21b718c4bade9",
     "integrity": "f87ece6ff2c232540eb9fee5b3249d9961939e432c0456d353e45f88b77bba76"
@@ -23,6 +23,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -57,6 +58,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -91,6 +93,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -125,6 +128,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [],
           "rights": [],
           "vendor_ai": {
@@ -159,6 +163,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -198,6 +203,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -237,6 +243,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -276,6 +283,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -315,6 +323,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "icc:ProfileDescription",
@@ -354,6 +363,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
@@ -393,6 +403,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
@@ -432,6 +443,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
@@ -471,6 +483,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
@@ -510,6 +523,7 @@
         "digital_source_type": [],
         "digital_source_type_raw": [],
         "embedded": {
+          "composite_image": null,
           "identifiers": [
             {
               "field": "exif:ImageUniqueID",
