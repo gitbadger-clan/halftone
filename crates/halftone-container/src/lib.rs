@@ -31,6 +31,8 @@
 //!   into EXIF. No source of its own; `embedded_identifiers` lists them.
 //! - [`live_photo::LivePhoto`] (`live_photo`): whether a still carries the identifier
 //!   it shares with a Live Photo clip. The clip is another file and is not looked for.
+//! - [`composite::CompositeStatement`] (`composite_statement`): whether the EXIF says
+//!   the picture was made from more than one image (`CompositeImage`, Exif 2.32).
 //! - [`icc`]: the embedded ICC colour profile, read: header, tag list, description.
 //!   No source of its own; `embedded_identifiers` lists a display's name from it.
 //! - [`gcontainer::ContainerDirectory`] (`container_directory`): the Motion Photo / Ultra HDR
@@ -42,6 +44,7 @@
 //! claims authorship on its own; the rationale strings say so.
 
 pub mod apple_makernote;
+pub mod composite;
 pub mod data_mining;
 pub mod double;
 pub mod embedded;

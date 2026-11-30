@@ -82,6 +82,7 @@ has no publisher key built in, so it stops before any request and says what work
 | `mpf_index` | JPEG | The Multi-Picture Format index (APP2): the images it declares, checked against the bytes of the file | The index is there and the file holds what it declares. A disagreement is `Inconclusive`. Unsigned; agreement says nothing about edits inside an image. |
 | `embedded_identifiers` | JPEG/PNG/WebP/HEIF | The privacy listing: person names (`Artist`, By-line, `dc:creator`, `pdf:Author`), creator contact details, account and tracking records (`Attrib:Ads`, the `FBMD` marker), device serial numbers and owner name, the time since power-on that an Apple camera writes (`RunTime` in Apple's MakerNote), the name of a display (the description of a display-class ICC profile that is not a standard colour space's, as macOS embeds in screenshots; JPEG/PNG/WebP), document identifiers (EXIF `ImageUniqueID`, the `xmpMM` IDs, and the three UUIDs in Apple's MakerNote: `PhotoIdentifier`, `ImageCaptureRequestID`, `ContentIdentifier`), GPS position | The file discloses at least one of these to anyone who receives it. Quoted as written; says nothing about accuracy. `Absent` is not "identifies nobody": MakerNotes other than those four fields of Apple's, manifests, thumbnails, a colour profile's other tags and pixels are not read. |
 | `live_photo` | JPEG/HEIF | The identifier a Live Photo still shares with its video clip (`ContentIdentifier` in Apple's MakerNote) | The still says it was saved with a clip. The clip is a separate file and is not looked for, so this is the still's claim and no more. Unsigned; gone with the EXIF block. `Absent` is not "there never was a clip". |
+| `composite_statement` | JPEG/PNG/WebP/HEIF | EXIF `CompositeImage` (Exif 2.32): the file's own statement on whether the picture was made from more than one image, with the source-image count when the file gives one | The field says 2 (general composite) or 3 (composite captured while shooting). A statement about how many images went into the picture, not about generative AI: a phone that merges frames for every photo sets it on every photo. 1 (not a composite) and a missing field are `Absent`, and `Absent` is not "a single exposure", since the field is optional. 0 and undefined values are `Inconclusive`. Unsigned. |
 
 None of these carries a calibration yet; the `details` object exposes every raw
 discriminant so `ht bench` can measure per-signal false-positive rates against a
@@ -94,6 +95,17 @@ three JPEG. The run time is listed as a device identifier because, taken from th
 capture time, it gives the moment of power-on: the same value for every photo until
 the device restarts, so two files that agree on it came from one device in one
 stretch of use. Other makers' MakerNotes are not read.
+
+The composite statement, as measured on the whole corpus: the iPad writes 2
+(general composite) on all six camera files; a Pixel 5 writes 3 (composite captured
+while shooting) on all six of its camera files, and so does ExifTool's public
+sample from a Pixel 8 Pro. The seven Pixel 5 files from which ExifTool removed the
+GPS fields still say 3, so the field outlives a change to the file. No file of the
+Pixel 9 Pro Fold carries it: that phone states its computational capture in the
+signed manifest and not in EXIF. No generator output, screenshot or messaging copy
+in the corpus carries it either. Which other cameras write the field, which camera
+settings change it, and what an editor that re-encodes the picture does with it
+was not measured.
 
 In a PNG, text chunks are read compressed or not (`tEXt`, `zTXt`, `iTXt`; at most
 4 MiB inflated per chunk), and IPTC IIM is read from a raw IPTC profile in a text

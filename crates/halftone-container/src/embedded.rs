@@ -295,6 +295,16 @@ impl Embedded {
         }
     }
 
+    /// The whole numbers of an EXIF field of the primary image (a `SHORT`, `LONG` or
+    /// `BYTE` field), in order; `None` when the field is absent or holds something
+    /// else. Bounded: no field read this way has more than a handful of values.
+    pub fn exif_numbers(&self, tag: Tag) -> Option<Vec<u32>> {
+        const MOST: usize = 16;
+        let f = self.exif.as_ref()?.get_field(tag, In::PRIMARY)?;
+        let v: Vec<u32> = (0..MOST).map_while(|i| f.value.get_uint(i)).collect();
+        (!v.is_empty()).then_some(v)
+    }
+
     /// An EXIF text field of the primary image, its parts joined with `; `; `None`
     /// when absent or empty.
     pub fn exif_text(&self, tag: Tag) -> Option<String> {
@@ -564,6 +574,33 @@ pub(crate) mod testutil {
     /// As [`exif`], with byte-string (`UNDEFINED`) tags in the Exif sub-IFD as well:
     /// a MakerNote is one (`0x927C`).
     pub fn exif_with(ifd0: &[(u16, &str)], sub: &[(u16, &str)], blobs: &[(u16, &[u8])]) -> Vec<u8> {
+        let raw = blobs
+            .iter()
+            .map(|(t, d)| (*t, 7u16, d.len() as u32, d.to_vec()))
+            .collect();
+        exif_raw(ifd0, sub, raw)
+    }
+
+    /// An EXIF block whose Exif sub-IFD holds the given `SHORT` tags and nothing
+    /// else: `CompositeImage` (`0xA460`) is one.
+    pub fn exif_numbers(shorts: &[(u16, &[u16])]) -> Vec<u8> {
+        let raw = shorts
+            .iter()
+            .map(|(t, v)| {
+                let data = v.iter().flat_map(|n| n.to_le_bytes()).collect();
+                (*t, 3u16, v.len() as u32, data)
+            })
+            .collect();
+        exif_raw(&[], &[], raw)
+    }
+
+    /// The builder behind the three above: ASCII tags, plus entries for the Exif
+    /// sub-IFD given whole as (tag, type, count, little-endian data).
+    fn exif_raw(
+        ifd0: &[(u16, &str)],
+        sub: &[(u16, &str)],
+        raw: Vec<(u16, u16, u32, Vec<u8>)>,
+    ) -> Vec<u8> {
         fn ifd(entries: &[(u16, u16, u32, Vec<u8>)], at: u32, next: u32) -> Vec<u8> {
             // entries: (tag, type, count, data). Data over 4 bytes goes after the IFD.
             let mut dir = (entries.len() as u16).to_le_bytes().to_vec();
@@ -600,11 +637,7 @@ pub(crate) mod testutil {
         };
         let mut e0 = ascii(ifd0);
         let mut sub_entries = ascii(sub);
-        sub_entries.extend(
-            blobs
-                .iter()
-                .map(|(t, d)| (*t, 7u16, d.len() as u32, d.to_vec())),
-        );
+        sub_entries.extend(raw);
         sub_entries.sort_by_key(|e| e.0);
         // Size IFD0 first with a placeholder pointer to learn where the sub-IFD goes.
         if !sub_entries.is_empty() {
