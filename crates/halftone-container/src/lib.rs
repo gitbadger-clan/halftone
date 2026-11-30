@@ -38,7 +38,8 @@
 //! - [`gcontainer::ContainerDirectory`] (`container_directory`): the Motion Photo / Ultra HDR
 //!   container directory checked against the bytes the file holds.
 //! - [`mpf::MpfIndex`] (`mpf_index`): the MPF index (CIPA DC-007) checked against the
-//!   bytes; the only declaration of an iPhone JPEG's gain map.
+//!   bytes. For a JPEG that declares a further image nowhere else, it is the only
+//!   declaration there is.
 //!
 //! All sources report *encoder path* and *self-identification* facts. None of them
 //! claims authorship on its own; the rationale strings say so.

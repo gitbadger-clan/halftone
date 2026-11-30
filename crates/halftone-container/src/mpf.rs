@@ -3,9 +3,16 @@
 //! index parser and layout rule live in [`halftone_formats::mpf`] and are
 //! re-exported here.
 //!
-//! Companion to [`crate::gcontainer::ContainerDirectory`]: Ultra HDR JPEGs declare
-//! their gain map in both places, iPhone JPEGs in MPF only, Motion Photo clips in
-//! the container directory only. Each source reads one declaration and says so.
+//! Companion to [`crate::gcontainer::ContainerDirectory`]. The Ultra HDR JPEGs
+//! measured (Pixel 5, Pixel 9 Pro Fold) declare their gain map in both places, and a
+//! Motion Photo declares its clip in the container directory only. Each source reads
+//! one declaration and says so.
+//!
+//! An MPF index can also be a file's only declaration of a further image. Public
+//! descriptions of the HDR JPEG an iPhone writes put its gain map there, with XMP in
+//! Apple's `HDRGainMap` namespace, and the parser names such an image by that
+//! namespace. None of it was measured here: no iPhone JPEG is in the corpus, and the
+//! one Apple camera that is (an iPad Pro, iPadOS 18.7.3) writes no MPF index at all.
 
 use halftone_core::{Asset, Evidence, EvidenceSource, Layer, Modality, SourceId, Status};
 pub use halftone_formats::mpf::*;
@@ -52,10 +59,10 @@ impl EvidenceSource for MpfIndex {
         let (status, rationale, details) = match analyze(&a.bytes) {
             Ok(None) => (
                 Status::Absent,
-                "No MPF index (the APP2 table of further images that iPhone, Ultra HDR and \
-                 many camera JPEGs carry). Most JPEGs have none; its absence says nothing \
-                 about origin, and images declared only elsewhere (a Motion Photo clip, in \
-                 the container directory) are not looked for here."
+                "No MPF index (the APP2 table of further images that an Ultra HDR JPEG and \
+                 other multi-picture JPEGs carry). Most JPEGs have none; its absence says \
+                 nothing about origin, and images declared only elsewhere (a Motion Photo \
+                 clip, in the container directory) are not looked for here."
                     .to_string(),
                 serde_json::json!({ "index": false }),
             ),
@@ -192,8 +199,10 @@ mod tests {
         p
     }
 
-    /// iPhone-style: primary with MPF + gain map that names Apple's namespace.
-    fn iphone_like() -> (Vec<u8>, usize) {
+    /// A primary with an MPF index and a gain map whose XMP names Apple's namespace.
+    /// Built from public descriptions of an iPhone's HDR JPEG, not from a real one:
+    /// no such file was measured.
+    fn apple_gain_map_like() -> (Vec<u8>, usize) {
         let gain = tiny_jpeg(&[segment(
             0xE1,
             b"http://ns.adobe.com/xap/1.0/\0<x xmlns:HDRGainMap=\"http://ns.apple.com/HDRGainMap/1.0/\"/>",
@@ -216,8 +225,8 @@ mod tests {
     }
 
     #[test]
-    fn an_iphone_style_file_is_present_and_names_its_gain_map() {
-        let ev = assess(iphone_like().0);
+    fn a_file_with_an_apple_gain_map_marker_is_present_and_names_it() {
+        let ev = assess(apple_gain_map_like().0);
         assert_eq!(ev.status, Status::Present, "{}", ev.rationale);
         assert!(
             ev.rationale.contains("image of undefined MPF type"),
@@ -234,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_stale_primary_size_is_present_and_named_with_its_blind_spot() {
-        let (f, p) = iphone_like();
+        let (f, p) = apple_gain_map_like();
         // Shrink the declared primary size by 7, as on every Pixel capture.
         let mut g = f.clone();
         let at = g
@@ -254,7 +263,7 @@ mod tests {
 
     #[test]
     fn a_dropped_gain_map_is_inconclusive_and_says_why_it_happens() {
-        let (f, p) = iphone_like();
+        let (f, p) = apple_gain_map_like();
         let ev = assess(f[..p].to_vec());
         assert_eq!(ev.status, Status::Inconclusive);
         assert!(
