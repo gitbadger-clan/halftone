@@ -1,7 +1,9 @@
 //! HEIF (ISO/IEC 23008-12) and AVIF metadata items: the brands in `ftyp`, the
 //! item inventory in `meta` (`iinf`/`infe`), and the bytes of each XMP item, located
 //! through `iloc` in the file or in `idat`. Also whether a top-level C2PA `uuid`
-//! box is present. No pixel decoding: HEVC and AV1 payloads are never touched.
+//! box is present, and ([`structure`]) the whole item directory: each item's
+//! properties and place in the file, and the references between items. No pixel
+//! decoding: HEVC and AV1 payloads are never touched.
 //!
 //! Reading only, bounds-checked, never panics. EXIF in HEIF is read by
 //! `kamadak-exif` directly and is not duplicated here.
@@ -435,6 +437,318 @@ fn item_bytes(
     Ok(spans.concat())
 }
 
+/// One `iref` reference: its kind (`dimg`, `thmb`, `auxl`, `cdsc`, ...) and the items
+/// it joins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Reference {
+    /// The reference type.
+    pub kind: String,
+    /// `from_item_ID`.
+    pub from: u32,
+    /// `to_item_ID`s, in order.
+    pub to: Vec<u32>,
+}
+
+/// How an item of type `grid` puts its tiles together, from the item's own data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Grid {
+    /// Rows of tiles.
+    pub rows: u16,
+    /// Columns of tiles.
+    pub columns: u16,
+    /// Width of the picture the grid makes.
+    pub width: u32,
+    /// Height of the picture the grid makes.
+    pub height: u32,
+}
+
+/// One item, with what the directory says about it and whether the file holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StructItem {
+    /// `item_ID`.
+    pub id: u32,
+    /// `item_type`; empty for `infe` versions 0 and 1.
+    pub item_type: String,
+    /// `ispe`: width and height of the picture the item decodes to.
+    pub size: Option<(u32, u32)>,
+    /// The `colr` colour types associated with the item (`nclx`, `prof`, `rICC`).
+    pub colour: Vec<String>,
+    /// `auxC`: the type an auxiliary image gives itself, a URN.
+    pub aux_type: Option<String>,
+    /// How many bytes `iloc` gives the item. `None`: it has no entry there.
+    pub bytes: Option<u64>,
+    /// Whether those bytes lie inside the file (or `idat`). `None`: no `iloc` entry,
+    /// or a construction method this reader does not follow.
+    pub held: Option<bool>,
+    /// For a `grid` item whose data could be read: the grid.
+    pub grid: Option<Grid>,
+}
+
+/// The item directory of a HEIF file: every item with its properties and its place
+/// in the file, and the references between items.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct HeifStructure {
+    /// `ftyp` major brand.
+    pub major_brand: String,
+    /// `ftyp` compatible brands, in order.
+    pub compatible_brands: Vec<String>,
+    /// A top-level `meta` box was found.
+    pub has_meta: bool,
+    /// `pitm` primary item ID.
+    pub primary_item: Option<u32>,
+    /// Every item `iinf` lists, in order.
+    pub items: Vec<StructItem>,
+    /// Every reference `iref` lists, in order.
+    pub references: Vec<Reference>,
+}
+
+/// Properties are read at most this many per file, and associations per item.
+const MAX_PROPERTIES: usize = 4096;
+
+/// What one property box in `ipco` says, as far as this reader looks.
+enum Property {
+    Size(u32, u32),
+    Colour(String),
+    Aux(String),
+    Other,
+}
+
+/// Read the item directory of a HEIF/AVIF file: items, their properties (`ispe`,
+/// `colr`, `auxC`), their place in the file, and the references between them. `Err`
+/// as for [`metadata`]. Nothing is decoded, and an item's bytes are only read for a
+/// `grid`, whose data is a few bytes of layout.
+pub fn structure(file: &[u8]) -> Result<HeifStructure, String> {
+    let top = boxes(file, 0)?;
+    let ftyp = top
+        .first()
+        .filter(|b| &b.kind == b"ftyp" && b.payload.len() >= 8)
+        .ok_or("not an ISO BMFF file (no ftyp box first)")?;
+    let mut s = HeifStructure {
+        major_brand: fourcc(&ftyp.payload[..4]),
+        compatible_brands: ftyp.payload[8..].chunks_exact(4).map(fourcc).collect(),
+        ..HeifStructure::default()
+    };
+    let Some(meta) = top.iter().find(|b| &b.kind == b"meta") else {
+        return Ok(s);
+    };
+    s.has_meta = true;
+    let kids = boxes(
+        meta.payload.get(4..).ok_or("meta box truncated")?,
+        meta.payload_at + 4,
+    )?;
+
+    let mut listed: Vec<Item> = Vec::new();
+    let mut locations: Vec<(u32, Vec<Extent>)> = Vec::new();
+    let mut idat: Option<&[u8]> = None;
+    let mut properties: Vec<Property> = Vec::new();
+    let mut associations: Vec<(u32, Vec<usize>)> = Vec::new();
+    for k in &kids {
+        match &k.kind {
+            b"pitm" => {
+                let mut r = Rd::new(k.payload);
+                let (v, _) = r.full()?;
+                s.primary_item = Some(if v == 0 {
+                    u32::from(r.u16()?)
+                } else {
+                    r.u32()?
+                });
+            }
+            b"iinf" => listed = parse_iinf(k)?,
+            b"iloc" => locations = parse_iloc(k.payload)?,
+            b"idat" => idat = Some(k.payload),
+            b"iref" => s.references = parse_iref(k)?,
+            b"iprp" => {
+                for part in boxes(k.payload, k.payload_at)? {
+                    match &part.kind {
+                        b"ipco" => properties = parse_ipco(&part)?,
+                        b"ipma" => associations.extend(parse_ipma(part.payload)?),
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for item in listed {
+        let mut out = StructItem {
+            id: item.id,
+            item_type: item.item_type,
+            size: None,
+            colour: Vec::new(),
+            aux_type: None,
+            bytes: None,
+            held: None,
+            grid: None,
+        };
+        // Property indices count from 1; 0 means none.
+        for (_, indices) in associations.iter().filter(|(id, _)| *id == out.id) {
+            for p in indices
+                .iter()
+                .filter_map(|i| properties.get(i.wrapping_sub(1)))
+            {
+                match p {
+                    Property::Size(w, h) => out.size = Some((*w, *h)),
+                    Property::Colour(c) => out.colour.push(c.clone()),
+                    Property::Aux(a) => out.aux_type = Some(a.clone()),
+                    Property::Other => {}
+                }
+            }
+        }
+        if let Some((_, extents)) = locations.iter().find(|(id, _)| *id == out.id) {
+            let (bytes, held) = extents_held(extents, file.len(), idat.map(<[u8]>::len));
+            out.bytes = Some(bytes);
+            out.held = held;
+            if out.item_type == "grid" && held == Some(true) {
+                out.grid = item_bytes(extents, file, idat, 64)
+                    .ok()
+                    .and_then(|d| parse_grid(&d));
+            }
+        }
+        s.items.push(out);
+    }
+    Ok(s)
+}
+
+/// An item's size as `iloc` gives it, and whether every extent lies inside its
+/// source. `None` for a construction method that is not followed (2, item offset).
+fn extents_held(extents: &[Extent], file: usize, idat: Option<usize>) -> (u64, Option<bool>) {
+    let mut total = 0u64;
+    let mut held = Some(!extents.is_empty());
+    for e in extents {
+        let source = match e.method {
+            0 => Some(file as u64),
+            1 => idat.map(|n| n as u64),
+            _ => None,
+        };
+        let Some(len) = source else {
+            // Method 1 without an `idat` is not held; another method is not known.
+            held = if e.method == 1 { Some(false) } else { None };
+            total = total.saturating_add(e.length);
+            continue;
+        };
+        // A zero length means "to the end of the source".
+        let length = if e.length == 0 {
+            len.saturating_sub(e.offset)
+        } else {
+            e.length
+        };
+        total = total.saturating_add(length);
+        let inside = e.offset.checked_add(length).is_some_and(|end| end <= len) && e.offset <= len;
+        if !inside && held.is_some() {
+            held = Some(false);
+        }
+    }
+    (total, held)
+}
+
+/// `iref`: one child box per reference, named by the reference type.
+fn parse_iref(k: &BoxRef<'_>) -> Result<Vec<Reference>, String> {
+    let mut r = Rd::new(k.payload);
+    let (v, _) = r.full()?;
+    let wide = v >= 1;
+    let mut out = Vec::new();
+    for b in boxes(&k.payload[r.at..], k.payload_at + r.at)? {
+        let mut r = Rd::new(b.payload);
+        let id = |r: &mut Rd<'_>| -> Result<u32, String> {
+            if wide {
+                r.u32()
+            } else {
+                r.u16().map(u32::from)
+            }
+        };
+        let from = id(&mut r)?;
+        let count = r.u16()? as usize;
+        let mut to = Vec::with_capacity(count.min(1024));
+        for _ in 0..count {
+            to.push(id(&mut r)?);
+        }
+        out.push(Reference {
+            kind: fourcc(&b.kind),
+            from,
+            to,
+        });
+        if out.len() >= MAX_ITEMS {
+            break;
+        }
+    }
+    Ok(out)
+}
+
+/// `ipco`: the property boxes, in the order their indices count them.
+fn parse_ipco(k: &BoxRef<'_>) -> Result<Vec<Property>, String> {
+    let mut out = Vec::new();
+    for b in boxes(k.payload, k.payload_at)? {
+        if out.len() >= MAX_PROPERTIES {
+            return Err(format!("more than {MAX_PROPERTIES} properties in ipco"));
+        }
+        let mut r = Rd::new(b.payload);
+        out.push(match &b.kind {
+            b"ispe" => {
+                r.full()?;
+                Property::Size(r.u32()?, r.u32()?)
+            }
+            // Not a full box: the colour type comes first.
+            b"colr" => Property::Colour(fourcc(r.take(4)?)),
+            b"auxC" => {
+                r.full()?;
+                Property::Aux(r.cstr())
+            }
+            _ => Property::Other,
+        });
+    }
+    Ok(out)
+}
+
+/// `ipma`: which properties each item has, by index into `ipco`.
+fn parse_ipma(p: &[u8]) -> Result<Vec<(u32, Vec<usize>)>, String> {
+    let mut r = Rd::new(p);
+    let (v, flags) = r.full()?;
+    let count = r.u32()? as usize;
+    if count > MAX_ITEMS {
+        return Err(format!(
+            "ipma declares {count} items (at most {MAX_ITEMS} read)"
+        ));
+    }
+    let mut out = Vec::with_capacity(count.min(1024));
+    for _ in 0..count {
+        let id = if v < 1 { u32::from(r.u16()?) } else { r.u32()? };
+        let n = r.u8()? as usize;
+        let mut indices = Vec::with_capacity(n);
+        for _ in 0..n {
+            // The top bit says "essential"; the rest is the index.
+            indices.push(if flags & 1 == 1 {
+                usize::from(r.u16()? & 0x7FFF)
+            } else {
+                usize::from(r.u8()? & 0x7F)
+            });
+        }
+        out.push((id, indices));
+    }
+    Ok(out)
+}
+
+/// The data of a `grid` item: version, flags, rows and columns less one, then the
+/// output size in 16 or 32 bits each.
+fn parse_grid(d: &[u8]) -> Option<Grid> {
+    let mut r = Rd::new(d);
+    let _version = r.u8().ok()?;
+    let flags = r.u8().ok()?;
+    let rows = u16::from(r.u8().ok()?) + 1;
+    let columns = u16::from(r.u8().ok()?) + 1;
+    let (width, height) = if flags & 1 == 1 {
+        (r.u32().ok()?, r.u32().ok()?)
+    } else {
+        (u32::from(r.u16().ok()?), u32::from(r.u16().ok()?))
+    };
+    Some(Grid {
+        rows,
+        columns,
+        width,
+        height,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -586,6 +900,7 @@ mod tests {
         let f = heic(false, true);
         for n in 0..f.len() {
             let _ = metadata(&f[..n]);
+            let _ = structure(&f[..n]);
             let _ = is_heif(&f[..n]);
         }
         for i in 0..f.len() {
@@ -593,7 +908,107 @@ mod tests {
                 let mut g = f.clone();
                 g[i] = v;
                 let _ = metadata(&g);
+                let _ = structure(&g);
             }
         }
+    }
+
+    #[test]
+    fn structure_reads_wide_ids_and_wide_property_indices() {
+        // iref version 1 (32-bit item IDs) and ipma with flag 1 (15-bit indices).
+        let ftyp = bx(b"ftyp", b"heic\0\0\0\0mif1heic");
+        let pitm = full(b"pitm", 0, &1u16.to_be_bytes());
+        let mut iinf = 2u16.to_be_bytes().to_vec();
+        iinf.extend(infe(1, b"hvc1", None));
+        iinf.extend(infe(2, b"hvc1", None));
+        let mut thmb = 2u32.to_be_bytes().to_vec();
+        thmb.extend_from_slice(&1u16.to_be_bytes());
+        thmb.extend_from_slice(&1u32.to_be_bytes());
+        let iref = full(b"iref", 1, &bx(b"thmb", &thmb));
+        let mut size = 640u32.to_be_bytes().to_vec();
+        size.extend_from_slice(&480u32.to_be_bytes());
+        let ipco = bx(
+            b"ipco",
+            &[
+                bx(b"free", b""),
+                full(b"ispe", 0, &size),
+                bx(b"colr", b"nclx\0\x01\0\x0d\0\x06\x80"),
+                full(b"auxC", 0, b"urn:example:aux\0\0"),
+            ]
+            .concat(),
+        );
+        // One item, three associations, the top bit ("essential") set on the first.
+        let mut ipma = vec![0, 0, 0, 1];
+        ipma.extend_from_slice(&1u32.to_be_bytes());
+        ipma.extend_from_slice(&1u16.to_be_bytes());
+        ipma.push(3);
+        for index in [0x8002u16, 3, 4] {
+            ipma.extend_from_slice(&index.to_be_bytes());
+        }
+        let iprp = bx(b"iprp", &[ipco, bx(b"ipma", &ipma)].concat());
+        let meta = full(
+            b"meta",
+            0,
+            &[pitm, full(b"iinf", 0, &iinf), iref, iprp].concat(),
+        );
+        let s = structure(&[ftyp, meta].concat()).unwrap();
+        assert_eq!(s.primary_item, Some(1));
+        assert_eq!(
+            s.references,
+            [Reference {
+                kind: "thmb".into(),
+                from: 2,
+                to: vec![1]
+            }]
+        );
+        let first = &s.items[0];
+        assert_eq!(first.size, Some((640, 480)));
+        assert_eq!(first.colour, ["nclx"]);
+        assert_eq!(first.aux_type.as_deref(), Some("urn:example:aux"));
+        // No iloc at all: nothing is said about where the items are.
+        assert_eq!((first.bytes, first.held), (None, None));
+        assert_eq!(s.items[1].size, None);
+    }
+
+    #[test]
+    fn grid_data_and_extents_are_read_in_both_widths() {
+        assert_eq!(
+            parse_grid(&[0, 0, 5, 7, 0x0F, 0xC0, 0x0B, 0xD0]),
+            Some(Grid {
+                rows: 6,
+                columns: 8,
+                width: 4032,
+                height: 3024
+            })
+        );
+        // Flag 1: the output size in 32 bits each.
+        assert_eq!(
+            parse_grid(&[0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0x80, 0]),
+            Some(Grid {
+                rows: 1,
+                columns: 2,
+                width: 65_536,
+                height: 32_768
+            })
+        );
+        assert_eq!(parse_grid(&[0, 0, 1]), None);
+
+        let e = |method, offset, length| Extent {
+            method,
+            offset,
+            length,
+        };
+        // Inside the file; a zero length runs to the end of the source.
+        assert_eq!(extents_held(&[e(0, 10, 20)], 30, None), (20, Some(true)));
+        assert_eq!(extents_held(&[e(0, 10, 0)], 30, None), (20, Some(true)));
+        // One byte too long, and an offset past the end.
+        assert_eq!(extents_held(&[e(0, 10, 21)], 30, None), (21, Some(false)));
+        assert_eq!(extents_held(&[e(0, 31, 0)], 30, None), (0, Some(false)));
+        // In idat when there is one; not held when there is none.
+        assert_eq!(extents_held(&[e(1, 0, 8)], 30, Some(8)), (8, Some(true)));
+        assert_eq!(extents_held(&[e(1, 0, 8)], 30, None), (8, Some(false)));
+        // Item offsets (method 2) are not followed: not known either way.
+        assert_eq!(extents_held(&[e(2, 0, 8)], 30, None), (8, None));
+        assert_eq!(extents_held(&[], 30, None), (0, Some(false)));
     }
 }
