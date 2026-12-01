@@ -419,6 +419,7 @@ fn registry(o: &RegistryOpts) -> Result<Registry> {
         reg.push(Box::new(
             halftone_container::restart_index::RestartIndexSource,
         ));
+        reg.push(Box::new(halftone_container::heif_items::HeifItems));
         reg.push(Box::new(halftone_container::live_photo::LivePhoto));
         reg.push(Box::new(halftone_container::composite::CompositeStatement));
 

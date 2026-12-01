@@ -40,6 +40,9 @@
 //! - [`mpf::MpfIndex`] (`mpf_index`): the MPF index (CIPA DC-007) checked against the
 //!   bytes. For a JPEG that declares a further image nowhere else, it is the only
 //!   declaration there is.
+//! - [`heif_items::HeifItems`] (`heif_items`): the item directory of a HEIF or AVIF
+//!   file, the pictures it declares besides the primary image, checked against the
+//!   bytes.
 //! - [`restart_index::RestartIndexSource`] (`restart_index`): the table in which an
 //!   Apple camera lists where the restart markers of its picture data are, checked
 //!   against the bytes.
@@ -55,6 +58,7 @@ pub mod embedded;
 pub mod exif;
 pub mod fingerprints;
 pub mod gcontainer;
+pub mod heif_items;
 pub mod icc;
 pub mod identifiers;
 pub mod jpeg;

@@ -81,6 +81,7 @@ has no publisher key built in, so it stops before any request and says what work
 | `container_directory` | JPEG | The Motion Photo / Ultra HDR container directory: the items it declares (primary image, gain map, motion clip), checked against the bytes of the file | The directory is there and the file holds every declared item where the directory places it, and nothing after. A disagreement is `Inconclusive` and says what does not fit. Unsigned; agreement says nothing about edits inside an item. |
 | `mpf_index` | JPEG | The Multi-Picture Format index (APP2): the images it declares, checked against the bytes of the file | The index is there and the file holds what it declares. A disagreement is `Inconclusive`. Unsigned; agreement says nothing about edits inside an image. |
 | `restart_index` | JPEG | The table in which an Apple camera lists where each restart marker of the picture data is (APP10 `AROT`; ExifTool shows it as `HDRGainCurve`), every entry checked against the bytes | The table is there and each entry is the offset of a restart marker. A table that disagrees with the picture data is `Inconclusive`: that is what a rewrite of the picture data leaves when it carries the camera's segments along. Unsigned; agreement does not show the picture is as the camera left it. |
+| `heif_items` | HEIF/AVIF | The item directory in the `meta` box: the pictures the file declares besides its primary image (thumbnails, auxiliary images such as a gain map or a depth map, further images), with every item's place checked against the file. Nothing is decoded. | The directory declares a further picture and the file holds every item listed. An auxiliary image is named by the type it gives itself, quoted as written. A directory the file does not bear out (an item placed outside the file, a reference to an unlisted item, a grid with the wrong number of tiles) is `Inconclusive`. `Absent` is "the primary image and nothing besides in the directory", not "no other picture in the file". Unsigned. |
 | `embedded_identifiers` | JPEG/PNG/WebP/HEIF | The privacy listing: person names (`Artist`, By-line, `dc:creator`, `pdf:Author`), creator contact details, account and tracking records (`Attrib:Ads`, the `FBMD` marker), device serial numbers and owner name, the time since power-on that an Apple camera writes (`RunTime` in Apple's MakerNote), the name of a display (the description of a display-class ICC profile that is not a standard colour space's, as macOS embeds in screenshots; JPEG/PNG/WebP), document identifiers (EXIF `ImageUniqueID`, the `xmpMM` IDs, and the three UUIDs in Apple's MakerNote: `PhotoIdentifier`, `ImageCaptureRequestID`, `ContentIdentifier`), GPS position | The file discloses at least one of these to anyone who receives it. Quoted as written; says nothing about accuracy. `Absent` is not "identifies nobody": MakerNotes other than those four fields of Apple's, manifests, thumbnails, a colour profile's other tags and pixels are not read. |
 | `live_photo` | JPEG/HEIF | The identifier a Live Photo still shares with its video clip (`ContentIdentifier` in Apple's MakerNote) | The still says it was saved with a clip. The clip is a separate file and is not looked for, so this is the still's claim and no more. Unsigned; gone with the EXIF block. `Absent` is not "there never was a clip". |
 | `composite_statement` | JPEG/PNG/WebP/HEIF | EXIF `CompositeImage` (Exif 2.32): the file's own statement on whether the picture was made from more than one image, with the source-image count when the file gives one | The field says 2 (general composite) or 3 (composite captured while shooting). A statement about how many images went into the picture, not about generative AI: a phone that merges frames for every photo sets it on every photo. 1 (not a composite) and a missing field are `Absent`, and `Absent` is not "a single exposure", since the field is optional. 0 and undefined values are `Inconclusive`. Unsigned. |
@@ -96,6 +97,17 @@ three JPEG. The run time is listed as a device identifier because, taken from th
 capture time, it gives the moment of power-on: the same value for every photo until
 the device restarts, so two files that agree on it came from one device in one
 stretch of use. Other makers' MakerNotes are not read.
+
+The HEIF item directory was measured on the three iPad HEICs: brand `heic`, a
+primary image of 4032×3024 assembled from a grid of 6×8 `hvc1` tiles, one
+thumbnail of 320×240, one Exif item, 51 items in all, and no auxiliary image, so
+no gain map. Four AVIF files written for the purpose with Pillow 12.3.0 (libavif
+1.4.2) were read as well: a plain one is a single `av01` item, and one with
+transparency adds an auxiliary image of type
+`urn:mpeg:mpegB:cicp:systems:auxiliary:alpha`. No file with a gain map or a depth
+map was measured. A HEIF or AVIF file is only seen when its major brand is `heic`,
+`heix`, `mif1` or `avif`; one with another major brand is not recognised as an
+image on loading.
 
 The restart index was measured on the three iPad JPEGs: 188 restart markers, 188
 entries, each the offset of its marker, counted from the start of the picture data.
