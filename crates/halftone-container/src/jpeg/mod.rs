@@ -424,6 +424,12 @@ pub fn classify_encoder(s: &JpegStructure) -> EncoderClass {
 /// `Present` = software re-encode or DB match; `Absent` = tables look
 /// camera-native/proprietary and no DB match; `Inconclusive` on unparseable input.
 /// This is an encoder-path fact and is never, on its own, evidence of AI generation.
+///
+/// `Present` therefore means "the writer could be named", and the rationale says which
+/// kind it is. The built-in DB names encoding libraries only; with an extended
+/// database loaded (`--fingerprints`) a match can also be a camera's own structure:
+/// two `Present`s that say opposite things about a re-encode, told apart by the
+/// rationale and by `details.writer_class`.
 #[derive(Debug, Default)]
 pub struct QuantTables {
     /// Writer fingerprint database. Default is the built-in one.
@@ -462,7 +468,10 @@ impl EvidenceSource for QuantTables {
                         "Indicates the export path of a generation tool; the rest of the \
                          layers should be consulted before treating this as origin."
                     } else {
-                        "Indicates the encoder path, not authorship."
+                        "Indicates the encoder path, not authorship. The match covers the \
+                         compression tables and the order of the file's segments, not what \
+                         the segments hold: a copy whose metadata was edited in place still \
+                         matches."
                     }
                 ),
             ),
@@ -631,6 +640,44 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, c);
         assert_eq!(a.len(), 64);
+    }
+
+    #[test]
+    fn a_database_match_names_the_writer_and_says_what_the_match_covers() {
+        use crate::fingerprints::{FingerprintDb, WriterClass};
+        let plain = synth_jpeg([7; 64]);
+        let s = parse_structure(&plain).unwrap();
+        let mut db = FingerprintDb::empty();
+        db.insert(FingerprintDb::harvest(
+            &s,
+            "Some camera, as written by one device",
+            WriterClass::Phone,
+            "unit test",
+        ));
+        let source = QuantTables { db };
+        let assess = |bytes: Vec<u8>| {
+            source
+                .assess(&Asset::from_bytes(bytes, None).unwrap())
+                .unwrap()
+        };
+        let ev = assess(plain.clone());
+        assert_eq!(ev.status, Status::Present);
+        assert_eq!(
+            ev.details["writer"],
+            "Some camera, as written by one device"
+        );
+        for said in [
+            "Some camera, as written by one device (phone or tablet camera app)",
+            "not authorship",
+            "not what the segments hold",
+            "edited in place still matches",
+        ] {
+            assert!(ev.rationale.contains(said), "{said}: {}", ev.rationale);
+        }
+        // Other tables: another writer, and no match.
+        let other = assess(synth_jpeg([8; 64]));
+        assert_eq!(other.status, Status::Absent);
+        assert_eq!(other.details["writer"], serde_json::Value::Null);
     }
 
     #[test]

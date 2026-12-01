@@ -69,7 +69,7 @@ has no publisher key built in, so it stops before any request and says what work
 
 | Source | Format | What it reports | `Present` means |
 |---|---|---|---|
-| `jpeg_quant` | JPEG | Annex-K quality (luma + chroma), chroma subsampling, Huffman class (default/optimised), marker inventory, writer fingerprint → DB lookup | libjpeg-family or Adobe re-encode, or a DB match. Encoder path, not authorship. |
+| `jpeg_quant` | JPEG | Annex-K quality (luma + chroma), chroma subsampling, Huffman class (default/optimised), marker inventory, writer fingerprint → DB lookup | libjpeg-family or Adobe re-encode, or a DB match. Encoder path, not authorship. The built-in DB names encoding libraries at known settings; a database of your own (`--fingerprints`) can add cameras, editors and services, and then the rationale and `details.writer_class` say which kind matched. A match covers the tables and segment order, not the metadata. |
 | `jpeg_double` | JPEG (baseline) | Double-quantization comb in luma DCT histograms (own baseline Huffman decoder) | Re-encoded after an earlier JPEG encoding. Blind spots stated in the rationale. |
 | `png_writer` | PNG | Chunk inventory → built-in writer rules (`png_rules.rs`, each marked verified/documented) + exact-hash DB, iCCP name (printed only when it is a standard colour-space or writer name), the EXIF `Software` tag of an `eXIf` chunk (quoted; one rule pairs it with a layout to name Android's screenshot tool), pHYs, `caBX`, generation-parameters text (text chunks compressed or not) | Embedded metadata names a generator or carries pipeline parameters. Writer matches are `Inconclusive` unless the writer is a generator. |
 | `webp_writer` | WebP | Chunk inventory, lossy/lossless, EXIF/XMP | XMP names a generator. |

@@ -6,11 +6,25 @@
 //! written by the same software at the same settings share it; a camera firmware
 //! shares it across every photo it takes.
 //!
-//! The built-in DB is deliberately small and only contains entries harvested from real
-//! writers. Standard libjpeg-family output is *not* in it — that family is recognised
-//! analytically by [`crate::jpeg::classify_encoder`]. The DB is for what the analytic
-//! rules cannot name: camera firmwares, Photoshop presets, specific service export
-//! paths. Grow it with `halftone fingerprint --writer <name> --class <class> <files>`.
+//! The built-in DB is the seed: entries for encoding libraries at known settings,
+//! harvested from real output, and nothing else. Standard libjpeg-family output is
+//! *not* in it — that family is recognised analytically by
+//! [`crate::jpeg::classify_encoder`]. What the analytic rules cannot name (camera
+//! firmwares, phone and tablet cameras, editor presets, messaging and service export
+//! paths) belongs to the extended database, which is a separate work kept outside
+//! this repository (`COMMERCIAL.md`) and loaded with `--fingerprints <file>`. Grow
+//! either with `ht fingerprint --writer <name> --class <class> <files>`.
+//!
+//! An entry's name says what the files it came from were, and no more. A camera entry
+//! is harvested from one device on one OS version; whether the maker's other devices
+//! write the same structure is not known until one is measured, so the name says
+//! which device it was and that the others were not looked at.
+//!
+//! What a match does and does not cover, measured 2026-11-30 on a tablet camera's
+//! JPEGs with an entry harvested from them: a copy with an EXIF value changed, and
+//! one with the MakerNote removed, still match, because neither the tables nor the
+//! order of segments changed. A copy stripped of all metadata, and one re-encoded
+//! with Pillow (even with the camera's own quantization tables), do not.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -26,7 +40,7 @@ use crate::png::PngInfo;
 pub enum WriterClass {
     /// Dedicated camera firmware.
     Camera,
-    /// Phone camera app.
+    /// Camera app of a phone or tablet.
     Phone,
     /// Image editor (Photoshop, GIMP, Lightroom export...).
     Editor,
@@ -47,7 +61,7 @@ impl WriterClass {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Camera => "camera firmware",
-            Self::Phone => "phone camera app",
+            Self::Phone => "phone or tablet camera app",
             Self::Editor => "image editor",
             Self::Library => "encoding library at known settings",
             Self::Messaging => "messaging/social re-encode path",
@@ -260,6 +274,20 @@ mod tests {
         let db = FingerprintDb::builtin();
         // May legitimately be small, but must parse and dedupe.
         assert!(db.len() <= 1000);
+    }
+
+    #[test]
+    fn the_built_in_database_holds_library_entries_only() {
+        // The line COMMERCIAL.md draws: the seed database in this repository is
+        // encoding libraries at known settings. Entries for devices, editors and
+        // services are the extended database, a separate work kept elsewhere, so one
+        // of them appearing here is a licensing mistake as well as a code change.
+        let db = FingerprintDb::builtin();
+        assert!(!db.is_empty());
+        for e in db.entries() {
+            assert_eq!(e.class, WriterClass::Library, "{}", e.writer);
+        }
+        assert_eq!(WriterClass::Phone.describe(), "phone or tablet camera app");
     }
 
     #[test]
