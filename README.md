@@ -105,9 +105,10 @@ no gain map. Four AVIF files written for the purpose with Pillow 12.3.0 (libavif
 1.4.2) were read as well: a plain one is a single `av01` item, and one with
 transparency adds an auxiliary image of type
 `urn:mpeg:mpegB:cicp:systems:auxiliary:alpha`. No file with a gain map or a depth
-map was measured. A HEIF or AVIF file is only seen when its major brand is `heic`,
-`heix`, `mif1` or `avif`; one with another major brand is not recognised as an
-image on loading.
+map was measured. A HEIF or AVIF file is recognised by the brands it names, major
+or compatible (`heic`, `heix`, `mif1`, `mif2`, `avif`, `MiHE`), so an animated AVIF
+(major brand `avis`) is read as well. A file that names none of them is not
+recognised as an image; ExifTool's `Mini.avif` (brand `mif3`) is one.
 
 The restart index was measured on the three iPad JPEGs: 188 restart markers, 188
 entries, each the offset of its marker, counted from the start of the picture data.

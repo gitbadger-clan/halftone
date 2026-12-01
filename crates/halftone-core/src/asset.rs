@@ -123,17 +123,43 @@ fn sniff(b: &[u8]) -> Option<(Modality, &'static str)> {
         return Some((Audio, "audio/mpeg"));
     }
     if b.len() > 12 && &b[4..8] == b"ftyp" {
-        // MP4/MOV/HEIF family. Refine by brand later (heic/avif are images).
-        let brand = &b[8..12];
-        return match brand {
-            b"heic" | b"heix" | b"mif1" | b"avif" => Some((Image, "image/heif")),
-            _ => Some((Video, "video/mp4")),
-        };
+        // MP4/MOV/HEIF family, told apart by brand.
+        return Some(if has_heif_brand(b) {
+            (Image, "image/heif")
+        } else {
+            (Video, "video/mp4")
+        });
     }
     if b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
         return Some((Video, "video/webm"));
     }
     None
+}
+
+/// Brands that say "a HEIF or AVIF image with an item directory": the same set
+/// `halftone_formats::heif::is_heif` goes by.
+const HEIF_BRANDS: [&[u8; 4]; 6] = [b"heic", b"heix", b"mif1", b"mif2", b"avif", b"MiHE"];
+
+/// Does the `ftyp` box these bytes start with name a HEIF brand, as its major brand
+/// or among its compatible brands? The compatible brands matter: an animated AVIF
+/// has the major brand `avis` and lists `avif` and `mif1` after it (measured on a
+/// file written by libavif 1.4.2), and going by the major brand alone it was taken
+/// for a video, so no image source looked at it.
+///
+/// A file that names none of them is not an image here. ExifTool's `Mini.avif` is
+/// one: major brand `mif3`, no compatible brands, and no item directory either.
+fn has_heif_brand(b: &[u8]) -> bool {
+    let size = b
+        .get(..4)
+        .map_or(0, |s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]) as usize);
+    // The box as far as the bytes go; never more than a ftyp could sensibly hold.
+    let end = size.clamp(12, 4096).min(b.len());
+    let major = b.get(8..12);
+    let compatible = b.get(16..end).unwrap_or(&[]).chunks_exact(4);
+    major
+        .into_iter()
+        .chain(compatible)
+        .any(|brand| HEIF_BRANDS.iter().any(|h| brand == h.as_slice()))
 }
 
 #[cfg(test)]
@@ -146,6 +172,59 @@ mod tests {
         assert_eq!(sniff(&jpg), Some((Modality::Image, "image/jpeg")));
         let png = b"\x89PNG\r\n\x1a\n\0\0".to_vec();
         assert_eq!(sniff(&png), Some((Modality::Image, "image/png")));
+    }
+
+    /// A `ftyp` box: major brand, minor version, compatible brands.
+    fn ftyp(major: &[u8; 4], minor: &[u8; 4], compatible: &[&[u8; 4]]) -> Vec<u8> {
+        let mut v = ((16 + 4 * compatible.len()) as u32).to_be_bytes().to_vec();
+        v.extend_from_slice(b"ftyp");
+        v.extend_from_slice(major);
+        v.extend_from_slice(minor);
+        for c in compatible {
+            v.extend_from_slice(*c);
+        }
+        v.extend_from_slice(&[0, 0, 0, 8, b'f', b'r', b'e', b'e']);
+        v
+    }
+
+    #[test]
+    fn heif_and_avif_are_images_by_any_of_their_brands() {
+        let image = Some((Modality::Image, "image/heif"));
+        let video = Some((Modality::Video, "video/mp4"));
+        let zero = b"\0\0\0\0";
+        // By the major brand, as before.
+        for major in [b"heic", b"heix", b"mif1", b"avif", b"mif2", b"MiHE"] {
+            assert_eq!(sniff(&ftyp(major, zero, &[])), image);
+        }
+        // By a compatible brand: what libavif writes for an animated AVIF.
+        let animated = ftyp(
+            b"avis",
+            zero,
+            &[b"avif", b"avis", b"msf1", b"iso8", b"mif1"],
+        );
+        assert_eq!(sniff(&animated), image);
+        assert_eq!(sniff(&ftyp(b"heim", zero, &[b"isom", b"heic"])), image);
+        // Video stays video.
+        assert_eq!(
+            sniff(&ftyp(b"isom", zero, &[b"isom", b"iso2", b"mp41"])),
+            video
+        );
+        assert_eq!(sniff(&ftyp(b"qt  ", zero, &[b"qt  "])), video);
+        // The minor version is not a brand: `mif3` with `avif` there and no
+        // compatible brands (ExifTool's Mini.avif) names none of them.
+        assert_eq!(sniff(&ftyp(b"mif3", b"avif", &[])), video);
+        // A box that claims more than the bytes hold, or less than a ftyp needs, is
+        // read as far as it goes and never past the end.
+        let mut long = ftyp(b"isom", zero, &[b"mp41"]);
+        long[..4].copy_from_slice(&0x0100_0000u32.to_be_bytes());
+        assert_eq!(sniff(&long), video);
+        let mut short = ftyp(b"isom", zero, &[b"avif"]);
+        short[..4].copy_from_slice(&8u32.to_be_bytes());
+        assert_eq!(sniff(&short), video);
+        // Brands beyond the box are another box's bytes.
+        let mut next = ftyp(b"isom", zero, &[b"mp41"]);
+        next.extend_from_slice(b"avif");
+        assert_eq!(sniff(&next), video);
     }
 
     #[test]

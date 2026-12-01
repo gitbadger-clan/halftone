@@ -31,9 +31,14 @@
 //! library's test files).
 //!
 //! A limit that is not this source's: a file is handed to it only when it was
-//! recognised as HEIF on loading, which goes by the major brand (`heic`, `heix`,
-//! `mif1`, `avif`). A file with another major brand is not seen here at all;
-//! ExifTool's `Mini.avif` (brand `mif3`) is one.
+//! recognised as HEIF on loading, which goes by the brands in `ftyp` (`heic`,
+//! `heix`, `mif1`, `mif2`, `avif`, `MiHE`, as the major brand or a compatible one).
+//! An animated AVIF, major brand `avis`, is recognised by its compatible brands
+//! (measured on one written with libavif). Its frames are a movie track, outside the
+//! item directory, so it reads `Absent` with a single item: the blind spot the
+//! `Absent` rationale names. A file that names none of those brands is not
+//! seen here at all; ExifTool's `Mini.avif` (brand `mif3`, no compatible brands, and
+//! no item directory) is one.
 //!
 //! Status semantics:
 //! - `Present`: the directory declares a further picture (a thumbnail, an auxiliary
@@ -704,6 +709,37 @@ mod tests {
         let ev = assess(f);
         assert_eq!(ev.status, Status::Absent, "{}", ev.rationale);
         assert_eq!(ev.details["major_brand"], "avif");
+    }
+
+    #[test]
+    fn loading_and_the_reader_agree_on_which_brands_are_heif() {
+        // Two crates each keep the list (the one that loads a file cannot depend on
+        // the one that reads HEIF). A file only reaches this source when both say
+        // yes, so they are held to the same answer here, brand by brand, as the major
+        // brand and as a compatible one.
+        let ftyp = |major: &[u8; 4], compatible: &[u8; 4]| {
+            let mut v = 20u32.to_be_bytes().to_vec();
+            v.extend_from_slice(b"ftyp");
+            v.extend_from_slice(major);
+            v.extend_from_slice(&[0; 4]);
+            v.extend_from_slice(compatible);
+            v
+        };
+        let loaded_as_heif =
+            |bytes: Vec<u8>| Asset::from_bytes(bytes, None).is_ok_and(|a| a.mime == "image/heif");
+        for brand in [
+            b"heic", b"heix", b"mif1", b"mif2", b"avif", b"MiHE", b"avis", b"mif3", b"msf1",
+            b"heim", b"isom", b"mp42", b"qt  ",
+        ] {
+            for bytes in [ftyp(brand, b"isom"), ftyp(b"isom", brand)] {
+                assert_eq!(
+                    loaded_as_heif(bytes.clone()),
+                    heif::is_heif(&bytes),
+                    "{}",
+                    String::from_utf8_lossy(brand)
+                );
+            }
+        }
     }
 
     #[test]
