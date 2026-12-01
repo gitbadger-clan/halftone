@@ -154,7 +154,10 @@ def c2patool_settings(
 
     Anchors use the typed ``[[trust.anchors]]`` tables c2pa 0.91 reads, one per
     bundle with its kind, mirroring what Halftone passes (D-011). The legacy
-    ``[trust] trust_anchors`` string still loads in 0.91 but is removed in 0.92."""
+    ``[trust] trust_anchors`` string still loads in c2pa 0.91, the version inside
+    c2patool 0.28. The c2pa 0.92.2 source still reads it and merges it into the
+    anchors, marked deprecated; that is read from the source, not run through a
+    c2patool that carries it."""
     out = C2PATOOL_SETTINGS
     if anchors is not None:
         out = "[verify]\nremote_manifest_fetch = false\nocsp_fetch = false\nverify_trust = true\n"
