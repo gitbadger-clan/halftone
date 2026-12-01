@@ -416,6 +416,9 @@ fn registry(o: &RegistryOpts) -> Result<Registry> {
         ));
         reg.push(Box::new(halftone_container::gcontainer::ContainerDirectory));
         reg.push(Box::new(halftone_container::mpf::MpfIndex));
+        reg.push(Box::new(
+            halftone_container::restart_index::RestartIndexSource,
+        ));
         reg.push(Box::new(halftone_container::live_photo::LivePhoto));
         reg.push(Box::new(halftone_container::composite::CompositeStatement));
 

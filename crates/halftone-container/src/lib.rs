@@ -40,6 +40,9 @@
 //! - [`mpf::MpfIndex`] (`mpf_index`): the MPF index (CIPA DC-007) checked against the
 //!   bytes. For a JPEG that declares a further image nowhere else, it is the only
 //!   declaration there is.
+//! - [`restart_index::RestartIndexSource`] (`restart_index`): the table in which an
+//!   Apple camera lists where the restart markers of its picture data are, checked
+//!   against the bytes.
 //!
 //! All sources report *encoder path* and *self-identification* facts. None of them
 //! claims authorship on its own; the rationale strings say so.
@@ -61,6 +64,7 @@ pub mod mpf;
 pub mod png;
 pub mod png_rules;
 pub mod pngtext;
+pub mod restart_index;
 pub mod rights;
 pub mod signatures;
 pub mod vendor_ai;
